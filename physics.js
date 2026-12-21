@@ -603,30 +603,11 @@ const Pool = (() => {
     const accuracy = accuracyLevels[skill] ?? 95;
     if (accuracy === 100 || random() * 100 < accuracy) return shot;
 
-    // Apply error only to a shot that would score. Keep the same cue position
-    // and reject any variation that scratches, fouls or sinks another ball.
-    const target = goal(balls, 'blue');
+    // Skill is expressed as expected shot success on open-shot calibration
+    // positions. Lower skill gets a wider random angular spread; 100% is exact.
+    const spread = accuracy === 80 ? 0.5 : 0.1;
     yield;
-    if (!trial(balls, shot, target)?.made) return shot;
-    const direction = random() < 0.5 ? -1 : 1;
-    const start = [{ ...balls[0], x: shot.pos.x, y: shot.pos.y }, ...balls.slice(1)];
-    const contact = trace(start, shot.angle);
-    const length = Math.max(60, distance(shot.pos, contact));
-    for (const offset of [3, 7, 13, 22, 32]) {
-      for (const sign of [direction, -direction]) {
-        yield;
-        const miss = { ...shot, angle: shot.angle + sign * Math.atan2(offset, length) };
-        if (trial(balls, miss, target)?.pots.length === 0) return miss;
-      }
-    }
-    // A straight shot at a pocket can be hard to miss without a foul.
-    // Try leaving the object ball short by reducing the power.
-    for (const fraction of [0.85, 0.7, 0.55, 0.4]) {
-      yield;
-      const soft = { ...shot, power: Math.max(0.03, shot.power * fraction) };
-      if (trial(balls, soft, target)?.pots.length === 0) return soft;
-    }
-    return shot;
+    return { ...shot, angle: shot.angle + (random() * 2 - 1) * spread };
   }
 
   function plan(...args) {

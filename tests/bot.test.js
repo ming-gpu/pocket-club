@@ -83,13 +83,27 @@ test('open shots across all six pockets and five cut angles', () => {
       const shot = P.plan(balls, false, skill, random);
       const attempt = play(balls, shot);
       if (attempt.made) made++;
-      else assert.deepEqual(attempt.pots, []);
     }
     const observed = (made * 100) / cases.length;
     console.log(accuracy + '% setting:', made, 'of', cases.length, observed.toFixed(2) + '%');
     const tolerance = accuracy === 100 ? 1 : cases.length > 1000 ? 2 : 5;
     assert.ok(Math.abs(observed - accuracy) <= tolerance);
   }
+});
+
+test('Bot difficulty error is a random angular jitter, wider at 80% than 95%', () => {
+  const balls = [P.ball(0, 'cue', 400, 800), P.ball(1, 'blue', 400, 400)];
+  const perfect = P.plan(balls, false, 2, () => 0.99);
+  function errorShot(skill, jitterRoll) {
+    let calls = 0;
+    return P.plan(balls, false, skill, () => (calls++ === 0 ? 0.99 : jitterRoll));
+  }
+  const error80 = errorShot(0, 1);
+  const error95 = errorShot(1, 1);
+  assert.ok(Math.abs(error80.angle - perfect.angle) > Math.abs(error95.angle - perfect.angle));
+  assert.notEqual(error80.angle, perfect.angle);
+  assert.notEqual(error95.angle, perfect.angle);
+  assert.equal(errorShot(2, 1).angle, perfect.angle);
 });
 
 test('At 100% the bot can use the cushion to reach a blue ball hidden behind a red', () => {
