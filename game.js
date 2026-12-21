@@ -50,34 +50,6 @@
     return soundPlayer?.clip(name) || null;
   }
   function mapEventSound(type, speed) {
-    const ctx = { muted, speed, shooter: s?.turn, ended: endedSound };
-    return typeof GameAudio !== 'undefined' ? GameAudio.eventSound(type, ctx) : null;
-  }
-  function unlock() {
-    if (muted) return;
-    try {
-      audio ??= new (window.AudioContext || window.webkitAudioContext)();
-      if (audio.state !== 'running') audio.resume().catch(() => {});
-    } catch {}
-    primeClips();
-  }
-  function playClip(name) {
-    if (muted || !name) return false;
-    try {
-      const base = clip(name);
-      if (!base) return false;
-      // Clone so overlapping/rapid events don't cut off a prior clip.
-      const a = base.cloneNode();
-      a.preload = 'auto';
-      a.volume = 1;
-      const p = a.play();
-      if (p && typeof p.catch === 'function') p.catch(() => {});
-      return true;
-    } catch {
-      return false;
-    }
-  }
-  function mappedEventSound(type, speed) {
     const ctx = {
       muted,
       speed,
@@ -87,12 +59,19 @@
       ended: endedSound,
     };
     if (typeof GameAudio !== 'undefined' && GameAudio.eventSound) return GameAudio.eventSound(type, ctx);
-    // Fallback mapping (keeps behavior if audio.js is unavailable).
     if (muted) return null;
     if (type === 'hit') return speed > 55 && s?.turn === 'red' ? 'collision' : null;
     if (type === 'pot') return s?.turn === 'red' ? 'pocket' : null;
     if (type === 'end') return endedSound ? null : 'end';
     return null;
+  }
+  function unlock() {
+    if (muted) return;
+    try {
+      audio ??= new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state !== 'running') audio.resume().catch(() => {});
+    } catch {}
+    primeClips();
   }
   function playClip(name) {
     if (muted || !name) return false;

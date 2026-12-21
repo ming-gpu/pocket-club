@@ -16,8 +16,8 @@ const GameAudio = (() => {
       const last = ctx.lastCollisionAt ?? 0;
       const now = ctx.now ?? 0;
       if (THROTTLE_MS.collision && now - last < THROTTLE_MS.collision) return null;
-      if (ctx.shooter === 'red') return 'collision';
-      return null;
+      // Collision happens before the game changes turns; don't gate it by whose turn it is.
+      return 'collision';
     }
     if (type === 'pot') return ctx.shooter === 'red' ? 'pocket' : null;
     if (type === 'end') {
@@ -75,7 +75,6 @@ const GameAudio = (() => {
               pendingUnlocks.delete(a);
             });
             pendingUnlocks.add(a);
-            a._unlockPending = unlockPending;
             a._unlockPending = unlockPending;
           } else {
             a.pause();

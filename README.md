@@ -26,7 +26,7 @@ Current release: **1.1.1**. The version appears discreetly at the bottom-center 
 
 ## Audio
 
-Ball-to-ball collisions play a local Mac Quack MP3, pocketed balls play a local duck toy MP3, and a game win/lose plays a local puppy bark MP3 once per game end. Collision and pocket effects trigger only on the player's shots. Shot and rail sounds remain the existing synthesized effects. Audio files are stored in `sounds/` and played locally (no runtime hotlinks). Mute and the iOS audio unlock/resume flow are preserved.
+Ball-to-ball collisions play a local Mac Quack MP3, pocketed balls play a local duck toy MP3, and a game win/lose plays a local puppy bark MP3 once per game end. Collision effects trigger on either player's shot; pocket effects trigger only on the player's shots. Shot and rail sounds remain the existing synthesized effects. Audio files are stored in `sounds/` and played locally (no runtime hotlinks). Mute and the iOS audio unlock/resume flow are preserved.
 
 Tap the percentage under Bot to choose 80%, 95% or 100%. The default is 95%. The game saves the selection in this browser.
 

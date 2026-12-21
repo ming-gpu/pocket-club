@@ -85,9 +85,9 @@ test('mute blocks all mapped sound effects', () => {
   assert.equal(AudioFx.eventSound('end', muted), null);
 });
 
-test('ball collision and pocket effects are player-only', () => {
+test('collision sound plays for player and bot shots; pocket sound is player-only', () => {
   const botShot = { muted: false, shooter: 'blue', speed: 900, now: 1000, lastCollisionAt: 0, ended: false };
-  assert.equal(AudioFx.eventSound('hit', botShot), null);
+  assert.equal(AudioFx.eventSound('hit', botShot), 'collision');
   assert.equal(AudioFx.eventSound('pot', botShot), null);
 
   const playerShot = { ...botShot, shooter: 'red' };
