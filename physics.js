@@ -1,0 +1,631 @@
+'use strict';
+
+const Pool = (() => {
+  const DRAG = 0.47,
+    MAX_SPEED = 4500;
+  const R = 23.5,
+    W = 800,
+    H = 1600,
+    dt = 1 / 240;
+  const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+  const pockets = [],
+    rails = [],
+    cushions = [];
+  for (const x of [0, W]) {
+    const sx = x ? -1 : 1;
+    pockets.push({ x: x - 34 * sx, y: 800, r: 46 });
+    for (const y of [0, H]) {
+      const sy = y ? -1 : 1;
+      pockets.push({ x: x - 23 * sx, y: y - 23 * sy, r: 53 });
+      cushions.push([
+        [x - 40 * sx, y + 23 * sy],
+        [x, y + 84 * sy],
+        [x, y + 745 * sy],
+        [x - 40 * sx, y + 759 * sy],
+      ]);
+    }
+  }
+  for (const y of [0, H]) {
+    const sy = y ? -1 : 1;
+    cushions.push([
+      [22, y - 40 * sy],
+      [84, y],
+      [716, y],
+      [778, y - 40 * sy],
+    ]);
+  }
+  for (const points of cushions) {
+    for (let i = 1; i < points.length; i++) {
+      const [x, y] = points[i - 1],
+        dx = points[i][0] - x,
+        dy = points[i][1] - y;
+      rails.push({ x, y, dx, dy, len2: dx * dx + dy * dy });
+    }
+  }
+  function ball(id, color, x, y) {
+    // The local axes follow the printed markings. Positive z faces the viewer.
+    const tilt = color === 'black' ? 0 : color === 'cue' ? 0.38 : id * 2.35;
+    const c = Math.cos(tilt),
+      s = Math.sin(tilt);
+    return { id, color, x, y, vx: 0, vy: 0, axes: [c, 0, -s, 0, 1, 0, s, 0, c], down: false };
+  }
+
+  function rollBall(b, dx, dy) {
+    const travel = Math.hypot(dx, dy);
+    if (!travel) return;
+    const ux = dx / travel,
+      uy = dy / travel;
+    const c = Math.cos(travel / R),
+      s = Math.sin(travel / R);
+    // Rotate the component along the direction of travel into the table.
+    // The perpendicular component stays fixed, even when the path bends.
+    const axes = b.axes;
+    for (let i = 0; i < 9; i += 3) {
+      const along = axes[i] * ux + axes[i + 1] * uy;
+      const change = along * (c - 1) + axes[i + 2] * s;
+      axes[i] += ux * change;
+      axes[i + 1] += uy * change;
+      axes[i + 2] = axes[i + 2] * c - along * s;
+    }
+  }
+
+  function rack(random = Math.random) {
+    // The color at the tip determines who breaks.
+    const opener = random() < 0.5 ? 'red' : 'blue';
+    const other = opener === 'red' ? 'blue' : 'red';
+    const corners = random() < 0.5 ? ['blue', 'red'] : ['red', 'blue'];
+    const colors = [...Array(5).fill(opener), ...Array(6).fill(other)];
+    for (let i = colors.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [colors[i], colors[j]] = [colors[j], colors[i]];
+    }
+    const fixed = { 1: opener, 5: 'black', 11: corners[0], 15: corners[1] };
+    const balls = [ball(0, 'cue', 365, 1200)];
+    for (let row = 0; row < 5; row++) {
+      for (let j = 0; j <= row; j++) {
+        const id = balls.length;
+        balls.push(ball(id, fixed[id] ?? colors.pop(), 400 + (j - row / 2) * 47.18, 485 - row * 40.86));
+      }
+    }
+    return balls;
+  }
+
+  function openingAngle([cue, tip]) {
+    return Math.atan2(tip.y - cue.y, tip.x - cue.x);
+  }
+  function canPlace(p, balls) {
+    return (
+      p.x >= R &&
+      p.x <= W - R &&
+      p.y >= R &&
+      p.y <= H - R &&
+      balls.every((b) => b.down || !b.id || distance(p, b) >= R * 2 + 0.1) &&
+      pockets.every((h) => distance(p, h) > h.r + R)
+    );
+  }
+  function freeSpot(balls) {
+    for (let y = 1200; y > 60; y -= 50)
+      for (const offset of [0, 60, -60, 120, -120, 180, -180]) {
+        const p = { x: 400 + offset, y };
+        if (canPlace(p, balls)) return p;
+      }
+  }
+  function railHit(b) {
+    for (const s of rails) {
+      const t = clamp(((b.x - s.x) * s.dx + (b.y - s.y) * s.dy) / s.len2, 0, 1);
+      const x = b.x - s.x - s.dx * t,
+        y = b.y - s.y - s.dy * t,
+        d2 = x * x + y * y;
+      if (d2 < R * R) {
+        const d = Math.sqrt(d2) || 0.001;
+        return { nx: x / d, ny: y / d, depth: R - d };
+      }
+    }
+  }
+  function hole(b) {
+    return pockets.find((p) => (b.x - p.x) ** 2 + (b.y - p.y) ** 2 < p.r * p.r);
+  }
+  function strike(cue, angle, power) {
+    cue.vx = power * MAX_SPEED * Math.cos(angle);
+    cue.vy = power * MAX_SPEED * Math.sin(angle);
+  }
+  function step(balls, event, animate = true, stopAtContact = false) {
+    let moving = false;
+    for (const b of balls) {
+      if (b.down || (!b.vx && !b.vy)) continue;
+      const speed = Math.hypot(b.vx, b.vy);
+      const drag = Math.max(0, 1 - dt * (DRAG + (speed < 160 ? 145 : 0) / speed));
+      b.vx *= drag;
+      b.vy *= drag;
+      if (speed < 5) {
+        b.vx = b.vy = 0;
+        continue;
+      }
+      moving = true;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      if (animate) rollBall(b, b.vx * dt, b.vy * dt);
+      if (b.x > 55 && b.x < W - 55 && b.y > 55 && b.y < H - 55) continue;
+      const p = hole(b);
+      if (p || b.x < -55 || b.x > W + 55 || b.y < -55 || b.y > H + 55) {
+        b.down = true;
+        b.vx = b.vy = 0;
+        event('pot', b, p || pockets.reduce((a, h) => (distance(b, a) < distance(b, h) ? a : h)), speed);
+        continue;
+      }
+      const hit = railHit(b);
+      if (hit) {
+        const { nx, ny, depth } = hit;
+        b.x += nx * depth;
+        b.y += ny * depth;
+        const v = nx * b.vx + ny * b.vy;
+        if (v < 0) {
+          b.vx -= 1.9 * v * nx;
+          b.vy -= 1.9 * v * ny;
+          event('rail', b, null, -v);
+        }
+      }
+    }
+    for (let i = 0; i < balls.length; i++) {
+      const a = balls[i];
+      if (a.down) continue;
+      for (let j = i + 1; j < balls.length; j++) {
+        const b = balls[j];
+        if (b.down) continue;
+        const dx = b.x - a.x,
+          dy = b.y - a.y,
+          d2 = dx * dx + dy * dy;
+        if (d2 >= 4 * R * R) continue;
+        const d = Math.sqrt(d2) || 0.001,
+          nx = dx / d,
+          ny = dy / d;
+        const correction = (2 * R - d) / 2;
+        a.x -= correction * nx;
+        a.y -= correction * ny;
+        b.x += correction * nx;
+        b.y += correction * ny;
+        const v = nx * (a.vx - b.vx) + ny * (a.vy - b.vy);
+        if (v <= 0) continue;
+        const impulse = v * 0.986;
+        a.vx -= impulse * nx;
+        a.vy -= impulse * ny;
+        b.vx += impulse * nx;
+        b.vy += impulse * ny;
+        event('hit', a, b, v);
+        if (stopAtContact) return true;
+        moving = true;
+      }
+    }
+    return moving;
+  }
+
+  // Follow the normal table until first contact. After that, roll the two
+  // balls independently so the preview never transfers speed to a third ball.
+  function preview(layout, angle, power) {
+    const balls = layout.filter((b) => !b.down).map((b) => ({ ...b }));
+    const cue = balls[0];
+    const point = (b) => ({ x: b.x, y: b.y });
+    const path = (b) => ({ id: b.id, points: [point(b)], pocket: null });
+    const white = path(cue);
+    let target, object, contact;
+    function record(type, a, b) {
+      const route = a === cue ? white : object;
+      if (type === 'rail') route.points.push(point(a));
+      if (type === 'pot') route.pocket = point(b);
+      if (type === 'hit') {
+        contact = point(a);
+        white.points.push(contact);
+        target = b;
+        object = path(b);
+      }
+    }
+    strike(cue, angle, power);
+    while (!target && step(balls, record, false, true)) {}
+    function finish(b, route) {
+      const single = [b];
+      while (step(single, record, false)) {}
+      route.points.push(point(b));
+    }
+    finish(cue, white);
+    if (target) finish(target, object);
+    return { white, object, contact };
+  }
+
+  function trace(balls, angle) {
+    const c = balls[0],
+      dx = Math.cos(angle),
+      dy = Math.sin(angle);
+    let len = 2000,
+      target = null;
+    for (const b of balls) {
+      if (!b.id || b.down) continue;
+      const x = b.x - c.x,
+        y = b.y - c.y,
+        ahead = x * dx + y * dy,
+        cross = x * dy - y * dx;
+      if (ahead <= 0 || Math.abs(cross) > 2 * R) continue;
+      const t = Math.max(0, ahead - Math.sqrt(4 * R * R - cross * cross));
+      if (t < len) {
+        len = t;
+        target = b;
+      }
+    }
+    for (let t = 0; t < len; t += 2) {
+      const point = { x: c.x + t * dx, y: c.y + t * dy };
+      if (point.x > 55 && point.x < W - 55 && point.y > 55 && point.y < H - 55) continue;
+      if (railHit(point) || hole(point)) {
+        len = t;
+        target = null;
+        break;
+      }
+    }
+    return { x: c.x + len * dx, y: c.y + len * dy, target };
+  }
+  const remaining = (balls, color) => balls.some((b) => !b.down && b.color === color);
+  const goal = (balls, color) => (remaining(balls, color) ? color : 'black');
+  function outcome(turn, aim, first, pots) {
+    const other = turn === 'red' ? 'blue' : 'red';
+    const foul = pots.includes('cue') || first !== aim;
+    if (pots.includes('black')) return { winner: aim === 'black' && !foul ? turn : other };
+    const keep = !foul && pots.includes(turn);
+    return { turn: keep ? turn : other, foul, keep };
+  }
+  function clear(a, b, balls, ignore) {
+    const dx = b.x - a.x,
+      dy = b.y - a.y;
+    return balls.every((o) => {
+      if (!o.id || o === ignore || o.down) return true;
+      const t = clamp(((o.x - a.x) * dx + (o.y - a.y) * dy) / (dx * dx + dy * dy), 0, 1);
+      return (o.x - a.x - dx * t) ** 2 + (o.y - a.y - dy * t) ** 2 >= (2 * R - 0.01) ** 2;
+    });
+  }
+  // Reflect the destination across a cushion, accounting for the 10% loss
+  // of normal velocity on rebound. Skip impacts in the pocket openings.
+  function rebounds(from, to) {
+    const paths = [];
+    for (const axis of ['x', 'y']) {
+      const other = axis === 'x' ? 'y' : 'x';
+      for (const rail of [R, (axis === 'x' ? W : H) - R]) {
+        const before = Math.abs(rail - from[axis]);
+        const after = Math.abs(rail - to[axis]) / 0.9;
+        if (before < 1 || after < 1) continue;
+        const along = from[other] + ((to[other] - from[other]) * before) / (before + after);
+        if (
+          along < 84 ||
+          along > (axis === 'x' ? H : W) - 84 ||
+          (axis === 'x' && Math.abs(along - 800) < 55)
+        )
+          continue;
+        paths.push({ [axis]: rail, [other]: along });
+      }
+    }
+    return paths;
+  }
+
+  // Unfold the second rebound first, then solve the two cushion contacts in order.
+  function* kickPaths(from, to, double) {
+    if (!double) {
+      for (const point of rebounds(from, to)) yield [point];
+      return;
+    }
+    for (const axis of ['x', 'y']) {
+      for (const rail of [R, (axis === 'x' ? W : H) - R]) {
+        const image = { ...to, [axis]: rail + (rail - to[axis]) / 0.9 };
+        for (const first of rebounds(from, image)) {
+          if (first[axis] === rail) continue;
+          for (const second of rebounds(first, to)) {
+            if (second[axis] === rail) yield [first, second];
+          }
+        }
+      }
+    }
+  }
+
+  function addKicks(choices, balls, b, ghost, dx, dy, travel, double) {
+    const origin = balls[0];
+    for (const path of kickPaths(origin, ghost, double)) {
+      const first = path[0],
+        last = path[path.length - 1];
+      if (!clear(origin, first, balls, b) || !clear(last, ghost, balls, b)) continue;
+      if (double && !clear(first, last, balls, b)) continue;
+      const dist = distance(origin, first),
+        after = distance(last, ghost);
+      const cos = ((ghost.x - last.x) * dx + (ghost.y - last.y) * dy) / after;
+      if (cos < 0.15) continue;
+      const middle = distance(first, last);
+      let speed = after * DRAG + (250 + travel * DRAG) / (0.986 * cos);
+      if (double) speed = middle * DRAG + speed / 0.9;
+      choices.push({
+        origin,
+        dist,
+        angle: Math.atan2(first.y - origin.y, first.x - origin.x),
+        speed: dist * DRAG + speed / 0.9,
+        cost: dist + middle + after + travel + 1350 * (1 - cos),
+      });
+    }
+  }
+
+  // Work backwards from the pocket through the two object balls.
+  function addCombinations(choices, balls, b, ghost, dx, dy, travel, hand) {
+    for (const lead of balls) {
+      if (lead === b || lead.down || lead.color !== b.color) continue;
+      const middle = distance(lead, ghost);
+      if (middle < 0.01 || !clear(lead, ghost, balls, lead)) continue;
+      const ux = (ghost.x - lead.x) / middle,
+        uy = (ghost.y - lead.y) / middle;
+      const transfer = ux * dx + uy * dy;
+      if (transfer < 0.2) continue;
+      const hit = { x: lead.x - 2 * R * ux, y: lead.y - 2 * R * uy };
+      if (railHit(hit) || hole(hit)) continue;
+      const origin = cueOrigin(balls, hand, lead, hit, ux, uy);
+      const dist = distance(origin, hit);
+      if (dist < 0.01 || !clear(origin, hit, balls, lead)) continue;
+      const cos = ((hit.x - origin.x) * ux + (hit.y - origin.y) * uy) / dist;
+      if (cos < 0.15) continue;
+      const speedAfterHit = middle * DRAG + (240 + travel * DRAG) / (0.986 * transfer);
+      choices.push({
+        origin,
+        dist,
+        angle: Math.atan2(hit.y - origin.y, hit.x - origin.x),
+        speed: dist * DRAG + speedAfterHit / (0.986 * cos),
+        cost: dist + middle + travel + 1350 * (2 - transfer - cos),
+      });
+    }
+  }
+
+  function cueOrigin(balls, hand, b, ghost, dx, dy) {
+    if (hand) {
+      for (const d of [220, 110, 55, 18]) {
+        const q = { x: ghost.x - d * dx, y: ghost.y - d * dy };
+        if (canPlace(q, balls) && clear(q, ghost, balls, b)) return q;
+      }
+    }
+    return balls[0];
+  }
+
+  function routes(balls, hand, color, kind) {
+    const choices = [];
+    for (const b of balls) {
+      if (b.down || b.color !== color) continue;
+      for (const p of pockets) {
+        const edge = { x: clamp(p.x, 0, W), y: clamp(p.y, 0, H) };
+        const points =
+          kind === 'bank'
+            ? rebounds(b, edge)
+            : kind !== 'edge'
+              ? [p, edge]
+              : p.y === 800
+                ? [
+                    { x: edge.x, y: 780 },
+                    { x: edge.x, y: 820 },
+                  ]
+                : [
+                    { x: edge.x, y: clamp(p.y, 24, H - 24) },
+                    { x: clamp(p.x, 24, W - 24), y: edge.y },
+                  ];
+        for (const point of points) {
+          const leg = distance(b, point);
+          if (leg < 0.01 || !clear(b, point, balls, b)) continue;
+          if (kind === 'bank' && !clear(point, edge, balls, b)) continue;
+          const travel = leg + (kind === 'bank' ? distance(point, edge) / 0.9 : 0);
+          const dx = (point.x - b.x) / leg,
+            dy = (point.y - b.y) / leg;
+          const ghost = { x: b.x - 2 * R * dx, y: b.y - 2 * R * dy };
+          if (railHit(ghost) || hole(ghost)) continue;
+          if (kind === 'kick' || kind === 'double') {
+            addKicks(choices, balls, b, ghost, dx, dy, travel, kind === 'double');
+            continue;
+          }
+          if (kind === 'combination') {
+            addCombinations(choices, balls, b, ghost, dx, dy, travel, hand);
+            continue;
+          }
+          const origin = cueOrigin(balls, hand, b, ghost, dx, dy);
+          const dist = distance(origin, ghost);
+          if (dist < 0.001 || !clear(origin, ghost, balls, b)) continue;
+          const cos = ((ghost.x - origin.x) * dx + (ghost.y - origin.y) * dy) / dist;
+          if (cos < 0.06) continue;
+          const speed = dist * DRAG + (225 + travel * DRAG) / (0.986 * cos);
+          choices.push({
+            origin,
+            dist,
+            angle: Math.atan2(ghost.y - origin.y, ghost.x - origin.x),
+            speed,
+            cost: dist + travel + 1350 * (1 - cos) + (point === p ? 0 : 30),
+          });
+        }
+      }
+    }
+    return choices.sort((a, b) => a.cost - b.cost);
+  }
+
+  function stroke(route, multiplier) {
+    const { dist, origin, angle } = route;
+    let speed = clamp(route.speed * multiplier, 200, MAX_SPEED);
+    // Match first contact to a physics tick. Overshooting even a few pixels
+    // changes the contact normal and sends a thin cut wide of the pocket.
+    const decay = 1 - DRAG * dt;
+    const loss = ((dist + 0.02) * DRAG) / decay;
+    if (speed - loss > 160) {
+      const ticks = Math.max(1, Math.round(Math.log1p(-loss / speed) / Math.log(decay)));
+      const adjusted = loss / (1 - decay ** ticks);
+      if (Math.abs(adjusted - speed) < speed * 0.12) speed = adjusted;
+    }
+    return { pos: origin, angle, power: clamp(speed / MAX_SPEED, 0.03, 1) };
+  }
+
+  function trial(layout, shot, target) {
+    const balls = layout.map((b) => ({ ...b }));
+    const cue = balls[0];
+    cue.x = shot.pos.x;
+    cue.y = shot.pos.y;
+    strike(cue, shot.angle, shot.power);
+    const pots = [];
+    let first;
+    function record(type, a, b) {
+      if (type === 'hit' && !a.id && !first) first = b.color;
+      if (type === 'pot') pots.push(a.color);
+    }
+    for (let i = 0; i < 2400; i++) {
+      if (!step(balls, record, false)) break;
+      if ((first && first !== target) || cue.down || (target !== 'black' && pots.includes('black')))
+        return;
+      if (i === 2399) return;
+    }
+    const result = outcome('blue', target, first, pots);
+    if (result.foul || result.winner === 'red') return;
+    return { balls, made: result.keep || result.winner === 'blue', pots };
+  }
+
+  function* chooseShot(balls, hand) {
+    const target = goal(balls, 'blue');
+    const direct = routes(balls, hand, target, 'direct');
+    const cue = balls[0];
+    const targets = balls
+      .filter((b) => !b.down && b.color === target)
+      .sort((a, b) => distance(cue, a) - distance(cue, b));
+    const fallback = {
+      pos: cue,
+      angle: Math.atan2(targets[0].y - cue.y, targets[0].x - cue.x),
+      power: 0.35,
+    };
+    let best,
+      safety,
+      bestScore = -Infinity,
+      safetyScore = -Infinity,
+      successes = 0;
+    function consider(shot) {
+      const result = trial(balls, shot, target);
+      if (!result) return;
+      const { balls: after, made, pots } = result;
+      if (made) {
+        // Prefer leaving a playable next shot, especially on the last blue.
+        const next = routes(after, false, goal(after, 'blue'), 'direct')[0];
+        const score =
+          (next ? 5 - next.cost / 1000 : 0) +
+          pots.filter((c) => c === 'blue').length * 3 -
+          pots.filter((c) => c === 'red').length * 2 -
+          shot.power;
+        if (score > bestScore) {
+          bestScore = score;
+          best = shot;
+        }
+        successes++;
+      } else {
+        const reply = routes(after, false, goal(after, 'red'), 'direct')[0];
+        const score = (reply ? reply.cost : 5000) - pots.length * 6000;
+        if (score > safetyScore) {
+          safetyScore = score;
+          safety = shot;
+        }
+      }
+    }
+
+    for (const kind of ['direct', 'edge', 'combination', 'bank', 'kick', 'double']) {
+      const options = kind === 'direct' ? direct : routes(balls, hand, target, kind);
+      for (const force of [1, 1.35, 0.86]) {
+        for (const route of options.slice(0, 12)) {
+          yield;
+          consider(stroke(route, force));
+          if (successes >= 6) return best;
+        }
+        if (best && (bestScore > 5 || target === 'black')) return best;
+      }
+      if (best) return best;
+    }
+
+    // With no pot available, try a legal hit directly or off a cushion.
+    for (const b of targets) {
+      for (const point of [b, ...rebounds(cue, b)]) {
+        if (!clear(cue, point, balls, b)) continue;
+        yield;
+        consider({
+          pos: cue,
+          angle: Math.atan2(point.y - cue.y, point.x - cue.x),
+          power: (450 + 0.6 * (distance(cue, point) + distance(point, b))) / MAX_SPEED,
+        });
+        if (best) return best;
+      }
+    }
+    if (!safety) {
+      for (const b of targets) {
+        const angle = Math.atan2(b.y - cue.y, b.x - cue.x);
+        const offset = Math.asin(Math.min(1, (2 * R) / distance(cue, b)));
+        for (const cut of [-0.9, 0.9, -0.5, 0.5]) {
+          yield;
+          consider({ pos: cue, angle: angle + offset * cut, power: 0.29 });
+          if (best) return best;
+        }
+      }
+    }
+    return safety || fallback;
+  }
+
+  const accuracyLevels = [80, 95, 100];
+
+  function* search(balls, hand, skill = 1, random = Math.random) {
+    const shot = yield* chooseShot(balls, hand);
+    const accuracy = accuracyLevels[skill] ?? 95;
+    if (accuracy === 100 || random() * 100 < accuracy) return shot;
+
+    // Apply error only to a shot that would score. Keep the same cue position
+    // and reject any variation that scratches, fouls or sinks another ball.
+    const target = goal(balls, 'blue');
+    yield;
+    if (!trial(balls, shot, target)?.made) return shot;
+    const direction = random() < 0.5 ? -1 : 1;
+    const start = [{ ...balls[0], x: shot.pos.x, y: shot.pos.y }, ...balls.slice(1)];
+    const contact = trace(start, shot.angle);
+    const length = Math.max(60, distance(shot.pos, contact));
+    for (const offset of [3, 7, 13, 22, 32]) {
+      for (const sign of [direction, -direction]) {
+        yield;
+        const miss = { ...shot, angle: shot.angle + sign * Math.atan2(offset, length) };
+        if (trial(balls, miss, target)?.pots.length === 0) return miss;
+      }
+    }
+    // A straight shot at a pocket can be hard to miss without a foul.
+    // Try leaving the object ball short by reducing the power.
+    for (const fraction of [0.85, 0.7, 0.55, 0.4]) {
+      yield;
+      const soft = { ...shot, power: Math.max(0.03, shot.power * fraction) };
+      if (trial(balls, soft, target)?.pots.length === 0) return soft;
+    }
+    return shot;
+  }
+
+  function plan(...args) {
+    const searcher = search(...args);
+    let result;
+    do {
+      result = searcher.next();
+    } while (!result.done);
+    return result.value;
+  }
+  return {
+    R,
+    W,
+    H,
+    dt,
+    cushions,
+    pockets,
+    rack,
+    openingAngle,
+    ball,
+    step,
+    strike,
+    trace,
+    preview,
+    canPlace,
+    freeSpot,
+    outcome,
+    goal,
+    plan,
+    search,
+    accuracyLevels,
+    clamp,
+    distance,
+  };
+})();
+if (typeof module !== 'undefined') module.exports = Pool;
