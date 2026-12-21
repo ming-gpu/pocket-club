@@ -80,7 +80,8 @@ test('open shots across all six pockets and five cut angles', () => {
     const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32;
     let made = 0;
     for (const balls of cases) {
-      const shot = P.plan(balls, false, skill, random);
+      const shot = P.plan(balls, false, skill);
+      shot.angle = P.executionAngle(shot.angle, skill, random);
       const attempt = play(balls, shot);
       if (attempt.made) made++;
     }
@@ -91,17 +92,22 @@ test('open shots across all six pockets and five cut angles', () => {
   }
 });
 
-test('every imperfect bot shot gets jitter, wider at 80% than 95%', () => {
+test('search stays exact; each execution gets small random angle jitter by skill', () => {
   const balls = [P.ball(0, 'cue', 400, 800), P.ball(1, 'blue', 400, 400)];
-  const perfect = P.plan(balls, false, 2, () => 0.99);
+  const best = P.plan(balls, false, 2);
+  const exact80 = P.plan(balls, false, 0);
+  const exact95 = P.plan(balls, false, 1);
+  assert.equal(exact80.angle, best.angle);
+  assert.equal(exact95.angle, best.angle);
+
   for (const roll of [0, 0.25, 0.75, 1]) {
-    const jittered80 = P.plan(balls, false, 0, () => roll);
-    const jittered95 = P.plan(balls, false, 1, () => roll);
-    assert.notEqual(jittered80.angle, perfect.angle);
-    assert.notEqual(jittered95.angle, perfect.angle);
-    assert.ok(Math.abs(jittered80.angle - perfect.angle) > Math.abs(jittered95.angle - perfect.angle));
+    const jitter80 = P.executionAngle(best.angle, 0, () => roll);
+    const jitter95 = P.executionAngle(best.angle, 1, () => roll);
+    assert.notEqual(jitter80, best.angle);
+    assert.notEqual(jitter95, best.angle);
+    assert.ok(Math.abs(jitter80 - best.angle) > Math.abs(jitter95 - best.angle));
   }
-  assert.equal(P.plan(balls, false, 2, () => 0.75).angle, perfect.angle);
+  assert.equal(P.executionAngle(best.angle, 2, () => 0.75), best.angle);
 });
 
 test('At 100% the bot can use the cushion to reach a blue ball hidden behind a red', () => {

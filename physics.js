@@ -598,16 +598,16 @@ const Pool = (() => {
 
   const accuracyLevels = [80, 95, 100];
 
-  function* search(balls, hand, skill = 1, random = Math.random) {
-    const shot = yield* chooseShot(balls, hand);
+  function executionAngle(angle, skill = 1, random = Math.random) {
     const accuracy = accuracyLevels[skill] ?? 95;
-    if (accuracy === 100) return shot;
-
-    // Every non-perfect shot gets a small random aim error. The wider range at
-    // 80% produces a lower pot rate than the narrower 95% range.
+    if (accuracy === 100) return angle;
+    // Keep the solver's aim exact; only the physical cue strike gets jitter.
     const spread = accuracy === 80 ? 0.006 : 0.00025;
-    yield;
-    return { ...shot, angle: shot.angle + (random() * 2 - 1) * spread };
+    return angle + (random() * 2 - 1) * spread;
+  }
+
+  function* search(balls, hand) {
+    return yield* chooseShot(balls, hand);
   }
 
   function plan(...args) {
@@ -638,6 +638,7 @@ const Pool = (() => {
     goal,
     plan,
     search,
+    executionAngle,
     accuracyLevels,
     clamp,
     distance,

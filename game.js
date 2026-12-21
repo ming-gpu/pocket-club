@@ -153,7 +153,8 @@
   }
   function launch() {
     const c = s.balls[0];
-    Pool.strike(c, s.angle, s.strength);
+    const shotAngle = s.turn === 'blue' ? Pool.executionAngle(s.angle, skill) : s.angle;
+    Pool.strike(c, shotAngle, s.strength);
     sound('shot', Math.hypot(c.vx, c.vy));
     power(0);
     s.phase = 'rolling';

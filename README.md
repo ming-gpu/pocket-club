@@ -24,7 +24,7 @@ The preview uses 50% power until you pull the handle. Watch the percentage under
 
 Tap the percentage under Bot to choose 80%, 95% or 100%. The default is 95%. The game saves the selection in this browser.
 
-The percentage applies to shots the bot can sink legally. At 100%, the bot always takes its best shot. At 80% and 95%, it occasionally adjusts its aim or power to miss. It checks that the adjusted shot hits its color first and leaves every ball on the table.
+At 100%, the bot aims and executes its best shot exactly. At 80% and 95%, it still chooses the same best aim, but execution adds a small random angular jitter on every shot. The 80% setting uses a wider jitter range than 95%.
 
 The bot compares shots using the same physics as the game. It considers the next cue ball position, shots off one or two cushions, and combinations in which one blue knocks another into a pocket. If it finds no legal pot, it tries to leave the player a difficult shot.
 
