@@ -22,7 +22,7 @@ The preview uses 50% power until you pull the handle. Watch the percentage under
 
 ## Bot accuracy
 
-Current release: **1.0.1**. The version appears discreetly at the lower-right of the screen, outside the table.
+Current release: **1.0.2**. The version appears discreetly at the bottom-center edge of the screen, away from the table and controls.
 
 Tap the percentage under Bot to choose 80%, 95% or 100%. The default is 95%. The game saves the selection in this browser.
 
