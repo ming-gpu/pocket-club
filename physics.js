@@ -601,11 +601,11 @@ const Pool = (() => {
   function* search(balls, hand, skill = 1, random = Math.random) {
     const shot = yield* chooseShot(balls, hand);
     const accuracy = accuracyLevels[skill] ?? 95;
-    if (accuracy === 100 || random() * 100 < accuracy) return shot;
+    if (accuracy === 100) return shot;
 
-    // Skill is expressed as expected shot success on open-shot calibration
-    // positions. Lower skill gets a wider random angular spread; 100% is exact.
-    const spread = accuracy === 80 ? 0.5 : 0.1;
+    // Every non-perfect shot gets a small random aim error. The wider range at
+    // 80% produces a lower pot rate than the narrower 95% range.
+    const spread = accuracy === 80 ? 0.006 : 0.00025;
     yield;
     return { ...shot, angle: shot.angle + (random() * 2 - 1) * spread };
   }

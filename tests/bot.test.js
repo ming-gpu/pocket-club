@@ -91,19 +91,17 @@ test('open shots across all six pockets and five cut angles', () => {
   }
 });
 
-test('Bot difficulty error is a random angular jitter, wider at 80% than 95%', () => {
+test('every imperfect bot shot gets jitter, wider at 80% than 95%', () => {
   const balls = [P.ball(0, 'cue', 400, 800), P.ball(1, 'blue', 400, 400)];
   const perfect = P.plan(balls, false, 2, () => 0.99);
-  function errorShot(skill, jitterRoll) {
-    let calls = 0;
-    return P.plan(balls, false, skill, () => (calls++ === 0 ? 0.99 : jitterRoll));
+  for (const roll of [0, 0.25, 0.75, 1]) {
+    const jittered80 = P.plan(balls, false, 0, () => roll);
+    const jittered95 = P.plan(balls, false, 1, () => roll);
+    assert.notEqual(jittered80.angle, perfect.angle);
+    assert.notEqual(jittered95.angle, perfect.angle);
+    assert.ok(Math.abs(jittered80.angle - perfect.angle) > Math.abs(jittered95.angle - perfect.angle));
   }
-  const error80 = errorShot(0, 1);
-  const error95 = errorShot(1, 1);
-  assert.ok(Math.abs(error80.angle - perfect.angle) > Math.abs(error95.angle - perfect.angle));
-  assert.notEqual(error80.angle, perfect.angle);
-  assert.notEqual(error95.angle, perfect.angle);
-  assert.equal(errorShot(2, 1).angle, perfect.angle);
+  assert.equal(P.plan(balls, false, 2, () => 0.75).angle, perfect.angle);
 });
 
 test('At 100% the bot can use the cushion to reach a blue ball hidden behind a red', () => {
