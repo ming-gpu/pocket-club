@@ -262,9 +262,9 @@ canvas {
   cursor: grabbing;
 }
 #version {
-  position: absolute;
-  right: 7px;
-  bottom: 5px;
+  position: fixed;
+  right: calc(7px + env(safe-area-inset-right));
+  bottom: calc(5px + env(safe-area-inset-bottom));
   z-index: 3;
   color: #fff0d4;
   opacity: 0.38;
