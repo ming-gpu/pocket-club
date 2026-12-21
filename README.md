@@ -22,7 +22,7 @@ The preview uses 50% power until you pull the handle. Watch the percentage under
 
 ## Bot accuracy
 
-Current release: **1.1.0**. The version appears discreetly at the bottom-center edge of the screen, away from the table and controls.
+Current release: **1.1.1**. The version appears discreetly at the bottom-center edge of the screen, away from the table and controls.
 
 ## Audio
 

@@ -2,6 +2,67 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const AudioFx = require('../audio.js');
 
+test('the unlocked media element is reused for playback (iOS gesture safety)', async () => {
+  const instances = [];
+  class MockAudio {
+    constructor(src) {
+      this.src = src;
+      this.muted = false;
+      this.currentTime = 0;
+      this.playCalls = 0;
+      instances.push(this);
+    }
+    play() {
+      this.playCalls++;
+      if (this.onPlay) this.onPlay(this);
+      return this.playPromise || Promise.resolve();
+    }
+    pause() {}
+  }
+  const player = AudioFx.createPlayer(MockAudio);
+  player.unlock();
+  await Promise.resolve();
+  const collision = player.clip('collision');
+  const before = instances.length;
+  assert.equal(player.play('collision', false, 500), true);
+  assert.equal(instances.length, before, 'playing should not construct a fresh locked element');
+  assert.equal(collision.playCalls, 2, 'one muted gesture prime plus the actual effect');
+  assert.equal(player.play('collision', true, 700), false, 'mute blocks playback');
+});
+
+test('play requested during a pending user-gesture unlock waits then starts', async () => {
+  const instances = [];
+  let finishPrime;
+  const primePromise = new Promise((resolve) => { finishPrime = resolve; });
+  class MockAudio {
+    constructor(src) {
+      this.src = src;
+      this.muted = false;
+      this.currentTime = 0;
+      this.playCalls = 0;
+      this.playPromise = primePromise;
+      instances.push(this);
+    }
+    play() {
+      this.playCalls++;
+      if (this.onPlay) this.onPlay(this);
+      return this.playPromise;
+    }
+    pause() {}
+  }
+  const player = AudioFx.createPlayer(MockAudio);
+  player.unlock();
+  const collision = player.clip('collision');
+  assert.equal(player.play('collision', false, 500), true);
+  assert.equal(collision.playCalls, 1, 'defer playback until the gesture unlock promise settles');
+  finishPrime();
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(collision.playCalls, 2);
+  assert.equal(collision.muted, false);
+});
+
 test('event mapping uses local MP3s for collision, pocket, and game end', () => {
   assert.deepEqual(AudioFx.FILES, {
     collision: 'sounds/mac-quack.mp3',

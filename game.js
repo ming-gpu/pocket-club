@@ -39,36 +39,19 @@
     pocket: 'sounds/duck-toy-sound.mp3',
     end: 'sounds/puppy-bark.mp3',
   };
-  const clips = {};
-  function clip(name) {
-    const src = SOUND_FILES[name];
-    if (!src) return null;
-    const a = clips[name] ?? (clips[name] = new Audio(src));
-    a.preload = 'auto';
-    return a;
-  }
+  const soundPlayer = typeof GameAudio !== 'undefined' ? GameAudio.createPlayer(window.Audio) : null;
   function primeClips() {
-    // Prime audio elements during a user gesture so iOS allows later playback.
-    for (const name of Object.keys(SOUND_FILES)) {
-      try {
-        const a = clip(name);
-        if (!a || a._primed) continue;
-        a._primed = true;
-        a.muted = true;
-        const p = a.play();
-        if (p && typeof p.then === 'function') {
-          p.then(() => {
-            a.pause();
-            a.currentTime = 0;
-            a.muted = muted;
-          }).catch(() => {
-            a.muted = muted;
-          });
-        } else {
-          a.muted = muted;
-        }
-      } catch {}
-    }
+    soundPlayer?.unlock();
+  }
+  function syncSoundMute() {
+    soundPlayer?.setMuted(muted);
+  }
+  function clip(name) {
+    return soundPlayer?.clip(name) || null;
+  }
+  function mapEventSound(type, speed) {
+    const ctx = { muted, speed, shooter: s?.turn, ended: endedSound };
+    return typeof GameAudio !== 'undefined' ? GameAudio.eventSound(type, ctx) : null;
   }
   function unlock() {
     if (muted) return;
@@ -111,8 +94,12 @@
     if (type === 'end') return endedSound ? null : 'end';
     return null;
   }
+  function playClip(name) {
+    if (muted || !name) return false;
+    return soundPlayer?.play(name, muted, performance.now()) || false;
+  }
   function sound(type, speed) {
-    const mapped = mappedEventSound(type, speed);
+    const mapped = mapEventSound(type, speed);
     if (mapped) {
       if (mapped === 'collision') lastCollisionAt = performance.now();
       playClip(mapped);
@@ -140,12 +127,13 @@
     }
   }
   function playEndSound() {
-    const name = mappedEventSound('end', 0);
+    const name = mapEventSound('end', 0);
     if (!name) return false;
     endedSound = true;
     return playClip(name);
   }
   function soundButton() {
+    syncSoundMute();
     $('#sound use').setAttribute('href', muted ? '#mute' : '#volume');
     $('#sound').title = muted ? 'Enable sounds' : 'Mute sounds';
     $('#sound').setAttribute('aria-label', $('#sound').title);
