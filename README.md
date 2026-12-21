@@ -22,6 +22,8 @@ The preview uses 50% power until you pull the handle. Watch the percentage under
 
 ## Bot accuracy
 
+Current release: **1.0.0**. The version appears discreetly at the lower-right of the table.
+
 Tap the percentage under Bot to choose 80%, 95% or 100%. The default is 95%. The game saves the selection in this browser.
 
 At 100%, the bot aims and executes its best shot exactly. At 80% and 95%, it still chooses the same best aim, but execution adds a small random angular jitter on every shot. The 80% setting uses a wider jitter range than 95%.
