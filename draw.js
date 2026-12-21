@@ -417,12 +417,11 @@ const Paint = (() => {
       sphere({ ...fx.b, x: fx.b.x + (fx.p.x - fx.b.x) * f, y: fx.b.y + (fx.p.y - fx.b.y) * f }, 1 - f);
       ctx.restore();
     }
-    if (s.phase === 'aim' || s.phase === 'stroke') {
-      aim(s);
-      stick(s.balls[0], s.angle, s.pull);
-    }
+    const aiming = s.phase === 'aim' || s.phase === 'stroke';
+    if (aiming) aim(s);
     for (const b of s.balls) if (!b.down) sphere(b, 1, frameTime);
-    if (s.preview && s.turn === 'red' && (s.phase === 'aim' || s.phase === 'stroke')) endpoints();
+    if (aiming && s.preview && s.turn === 'red') endpoints();
+    if (aiming) stick(s.balls[0], s.angle, s.pull);
   }
   function resize() {
     scale = Math.min(2, Math.max(1.25, (game.clientWidth * window.devicePixelRatio) / 1010));

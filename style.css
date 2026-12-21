@@ -97,8 +97,7 @@ main,
 .score,
 nav,
 button,
-.tips,
-.tips div,
+.fine-aim,
 #slider,
 #actions {
   display: flex;
@@ -114,8 +113,7 @@ main {
 .left,
 .right,
 .scores,
-.meter,
-.tips {
+.meter {
   flex-direction: column;
 }
 .left,
@@ -213,7 +211,6 @@ button {
   touch-action: manipulation;
 }
 button svg,
-.tips svg,
 .arrows {
   width: 1em;
   height: 1em;
@@ -291,7 +288,8 @@ canvas {
 nav {
   gap: calc(1.4 * var(--u));
 }
-nav button {
+nav button,
+.fine-aim button {
   background: linear-gradient(#2b3c58, #213048);
   border: 1px solid #465774;
   border-radius: 50%;
@@ -438,18 +436,28 @@ button:focus-visible,
 .busy .meter {
   opacity: 0.52;
 }
-.tips {
-  align-items: flex-start;
-  gap: calc(1.6 * var(--u));
-  font-size: calc(2 * var(--u));
-  color: #d8dfeb;
+.fine-aim {
+  gap: clamp(8px, calc(1.3 * var(--u)), 16px);
 }
-.tips div {
-  gap: 0.65em;
-}
-.tips svg {
-  font-size: 1.2em;
+.fine-aim button {
+  width: clamp(54px, calc(8.5 * var(--u)), 96px);
+  height: clamp(44px, calc(6 * var(--u)), 70px);
+  border-radius: 14px;
   color: var(--gold);
+  font-size: clamp(23px, calc(3.1 * var(--u)), 32px);
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.fine-aim button svg {
+  stroke-width: 3;
+}
+.fine-aim button:active {
+  background: #445776;
+  box-shadow: 0 2px 0 #0c1528;
+}
+.fine-aim button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 dialog {
   background: #1b2c45;
@@ -588,9 +596,9 @@ dialog {
     justify-content: space-between;
     gap: 0;
   }
-  .tips {
-    font-size: clamp(12px, calc(var(--panel) * 0.036), 18px);
-    gap: 0.33em;
+  .fine-aim button {
+    width: clamp(56px, calc(var(--panel) * 0.18), 98px);
+    height: clamp(44px, calc(var(--panel) * 0.105), 64px);
   }
   nav {
     gap: clamp(5px, 2vw, 18px);
@@ -687,10 +695,10 @@ dialog {
   }
   .left {
     gap: calc(var(--h) * 0.04);
-    padding-bottom: 54px;
+    padding-bottom: 106px;
   }
   h1 {
-    width: min(99%, var(--h) * 0.38);
+    width: min(99%, var(--h) * 0.31);
   }
   nav {
     align-self: end;
@@ -716,13 +724,19 @@ dialog {
   #difficulty {
     font-size: 12px;
   }
-  .tips {
-    display: none;
+  .fine-aim {
+    grid-area: 1 / 1;
+    align-self: end;
+    margin-bottom: calc(var(--h) * 0.04 + 55px);
+  }
+  .fine-aim button {
+    width: clamp(54px, calc(var(--left) * 0.41), 76px);
+    height: 44px;
   }
 }
-@media (min-aspect-ratio: 3/2) and (max-height: 305px) {
+@media (min-aspect-ratio: 3/2) and (max-height: 350px) {
   h1 {
-    width: 27dvh;
+    width: min(24dvh, calc((var(--h) - 219px) * 1.3));
   }
   .left {
     gap: 6px;
@@ -814,5 +828,11 @@ summary {
   }
   #actions {
     margin-top: 8px;
+  }
+}
+
+@media (min-aspect-ratio: 3/2) and (max-height: 265px) {
+  h1 {
+    display: none;
   }
 }

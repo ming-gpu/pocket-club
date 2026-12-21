@@ -6,6 +6,7 @@
   const game = $('#game'),
     slider = $('#slider'),
     modal = $('#modal');
+  const aimButtons = [$('#aim-left'), $('#aim-right')];
   let s,
     gesture,
     keyStart,
@@ -85,6 +86,7 @@
     $('#difficulty').setAttribute('aria-label', 'Bot accuracy ' + levels[skill]);
     document.body.classList.toggle('busy', !ready());
     slider.setAttribute('aria-disabled', !ready());
+    for (const button of aimButtons) button.disabled = !ready();
   }
   function ready() {
     return s.turn === 'red' && s.phase === 'aim' && !modal.open;
@@ -326,6 +328,7 @@
   }
   function cancel(e) {
     if (e && gesture && e.pointerId !== undefined && gesture.id !== e.pointerId) return;
+    if (gesture?.kind === 'fine') clearTimeout(gesture.timer);
     if (gesture || keyStart !== null) {
       gesture = null;
       keyStart = null;
@@ -333,6 +336,41 @@
       wake();
     }
   }
+  function nudge(direction) {
+    s.angle += (direction * Math.PI) / 1800;
+    notify('');
+    wake();
+  }
+  aimButtons.forEach((button, index) => {
+    const direction = index === 0 ? -1 : 1;
+    button.addEventListener('pointerdown', (e) => {
+      if (!ready() || gesture || keyStart !== null || e.button !== 0) return;
+      e.preventDefault();
+      unlock();
+      button.setPointerCapture(e.pointerId);
+      const hold = { kind: 'fine', id: e.pointerId };
+      gesture = hold;
+      nudge(direction);
+      function repeat() {
+        if (gesture !== hold || !ready()) return;
+        nudge(direction);
+        hold.timer = setTimeout(repeat, 70);
+      }
+      hold.timer = setTimeout(repeat, 330);
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      button.addEventListener(type, (e) => {
+        if (gesture?.kind === 'fine' && gesture.id === e.pointerId) {
+          clearTimeout(gesture.timer);
+          gesture = null;
+        }
+      });
+    }
+    button.addEventListener('contextmenu', (e) => e.preventDefault());
+    button.addEventListener('click', (e) => {
+      if (!e.detail && ready() && !gesture && keyStart === null) nudge(direction);
+    });
+  });
   for (const el of [game, slider]) {
     el.addEventListener('pointerdown', start);
     el.addEventListener('pointermove', move);
@@ -419,7 +457,7 @@
         <strong>Bot accuracy</strong>
         <div id="accuracy">${levels.map((label, i) => `<button aria-pressed="${i === skill}">${label}</button>`).join('')}</div>
         <details><summary>How to play</summary>
-          <p>Drag around the white ball to rotate the cue. Pull the gold handle down for power and release to shoot. Slide back up to cancel.</p>
+          <p>Drag around the white ball to rotate the cue. Tap an arrow to adjust your aim by 0.1° or hold it to keep turning. Pull the gold handle down for power and release to shoot. Slide back up to cancel.</p>
           <p>You play red. The bot plays blue. Each player has an equal chance to break. Sink one of your balls to shoot again. Clear all seven, then sink the black 8 to win.</p>
           <p>Missing your color or sinking the white ball gives your opponent a foul shot. Drag the white ball to place it after the bot fouls. Sinking the 8 early or on a foul loses the game.</p>
         </details>

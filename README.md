@@ -10,7 +10,7 @@ To test on a phone or tablet on the same Wi-Fi network, run `python3 preview.py 
 
 ## Controls
 
-Drag around the white ball to rotate the cue. Longer distances from the ball give finer control. Pull the gold handle down and release to shoot. Slide back up before releasing to cancel. Each new game shuffles the reds and blues within the triangle. Each player has a 50% chance to break. The tip matches the opening player’s color, the 8 stays in the center and the back corners have opposite colors. The cue ball starts in the same spot every time.
+Drag around the white ball to rotate the cue. Tap the left or right arrow to turn the cue by 0.1°. Hold an arrow to keep turning. Pull the gold handle down and release to shoot. Slide back up before releasing to cancel. Each new game shuffles the reds and blues within the triangle. Each player has a 50% chance to break. The tip matches the opening player’s color, the 8 stays in the center and the back corners have opposite colors. The cue ball starts in the same spot every time.
 
 You play red. Hit a red ball first and sink one to continue. Clear the seven reds before shooting the 8. After a foul, the other player can drag the white ball to an open spot. The white ball glows when placement is available.
 
@@ -30,12 +30,13 @@ The bot compares shots using the same physics as the game. It considers the next
 
 ## Checks
 
-Run `node --test tests/*.test.js` for the physics and bot checks. These cover 1,000 shuffled triangles, rolling through rebounds, pocket geometry, fouls, and 240 open positions across six pockets and five cut angles. The fixed color order in `tests/fixture.js` provides a repeatable opening break for the tests.
+Run `node --test tests/*.test.js` for the physics and bot checks. These cover 1,000 shuffled triangles, how far each ball moves on a strong break, rolling through rebounds, pocket geometry, fouls, and 240 open positions across six pockets and five cut angles. The fixed color order in `tests/fixture.js` provides a repeatable opening break for the tests.
 
 Run `EXTENDED=1 node --test tests/bot.test.js` to measure the three accuracy settings on 2,400 positions from a different random seed. The test verifies a legal pot with a separate reference shot before including each position.
 
-The browser tests require Playwright for Python, Playwright WebKit and Google Chrome. All four scripts open visible windows. Run one at a time.
+The browser tests require Playwright for Python, Playwright WebKit and Google Chrome. All five scripts open visible windows. Run one at a time.
 
+- `python3 tests/aim.py` checks both arrows at six screen sizes, holding an arrow, releasing or cancelling the press, and drawing the cue over a red ball.
 - `python3 tests/preview.py` checks the preview switch, power changes, cancellation, reloads and disabling the preview.
 - `python3 tests/opening.py` checks both possible starters in WebKit and Chrome and verifies that the next player gets control after the break.
 - `python3 tests/blocked.py` shows the bot playing a combination, a bank, and kicks off one and two cushions.

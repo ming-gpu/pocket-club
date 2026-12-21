@@ -82,6 +82,8 @@ const Pool = (() => {
     }
     const fixed = { 1: opener, 5: 'black', 11: corners[0], 15: corners[1] };
     const balls = [ball(0, 'cue', 365, 1200)];
+    // Use finer steps through the first 1/24 second of rack contact.
+    balls[0].breakTicks = 10;
     for (let row = 0; row < 5; row++) {
       for (let j = 0; j <= row; j++) {
         const id = balls.length;
@@ -130,7 +132,18 @@ const Pool = (() => {
     cue.vx = power * MAX_SPEED * Math.cos(angle);
     cue.vy = power * MAX_SPEED * Math.sin(angle);
   }
-  function step(balls, event, animate = true, stopAtContact = false) {
+  function step(balls, event, animate = true, projection = null) {
+    const cue = balls[0];
+    if (!cue.breakTicks) return advance(balls, event, animate, projection, dt);
+    let moving = false;
+    for (let i = 0; i < 4; i++) {
+      moving = advance(balls, event, animate, projection, dt / 4);
+    }
+    if (balls.some((b) => b.id && (b.vx || b.vy))) cue.breakTicks--;
+    return moving;
+  }
+
+  function advance(balls, event, animate, projection, dt) {
     let moving = false;
     for (const b of balls) {
       if (b.down || (!b.vx && !b.vy)) continue;
@@ -167,6 +180,10 @@ const Pool = (() => {
         }
       }
     }
+    if (projection?.object) return moving;
+    // Snapshot contact normals and closing speeds before changing any ball.
+    // A row of touching balls must receive the same incoming impulse together.
+    let contacts;
     for (let i = 0; i < balls.length; i++) {
       const a = balls[i];
       if (a.down) continue;
@@ -180,24 +197,45 @@ const Pool = (() => {
         const d = Math.sqrt(d2) || 0.001,
           nx = dx / d,
           ny = dy / d;
-        const correction = (2 * R - d) / 2;
-        a.x -= correction * nx;
-        a.y -= correction * ny;
-        b.x += correction * nx;
-        b.y += correction * ny;
-        const v = nx * (a.vx - b.vx) + ny * (a.vy - b.vy);
-        if (v <= 0) continue;
-        const impulse = v * 0.986;
-        a.vx -= impulse * nx;
-        a.vy -= impulse * ny;
-        b.vx += impulse * nx;
-        b.vy += impulse * ny;
-        event('hit', a, b, v);
-        if (stopAtContact) return true;
-        moving = true;
+        const speed = nx * (a.vx - b.vx) + ny * (a.vy - b.vy);
+        contacts ??= [];
+        contacts.push({ a, b, nx, ny, speed, depth: (2 * R - d) / 2 });
       }
     }
-    return moving;
+    if (!contacts) return moving;
+    const changes = new Map();
+    for (const { a, b, nx, ny, speed, depth } of contacts) {
+      a.x -= depth * nx;
+      a.y -= depth * ny;
+      b.x += depth * nx;
+      b.y += depth * ny;
+      if (speed <= 0) continue;
+      const da = changes.get(a) || { x: 0, y: 0 };
+      const db = changes.get(b) || { x: 0, y: 0 };
+      da.x -= speed * nx;
+      da.y -= speed * ny;
+      db.x += speed * nx;
+      db.y += speed * ny;
+      changes.set(a, da);
+      changes.set(b, db);
+      event('hit', a, b, speed);
+      if (projection) break;
+    }
+    if (!changes.size) return moving;
+    // Scale the combined impulse to the elastic energy limit, then apply
+    // the same restitution as a single pair. Opposite impulses cancel.
+    let work = 0,
+      norm = 0;
+    for (const [b, d] of changes) {
+      work -= b.vx * d.x + b.vy * d.y;
+      norm += d.x * d.x + d.y * d.y;
+    }
+    const scale = changes.size === 2 ? 0.986 : (1.972 * work) / norm;
+    for (const [b, d] of changes) {
+      b.vx += scale * d.x;
+      b.vy += scale * d.y;
+    }
+    return true;
   }
 
   // Follow the normal table until first contact. After that, roll the two
@@ -208,28 +246,24 @@ const Pool = (() => {
     const point = (b) => ({ x: b.x, y: b.y });
     const path = (b) => ({ id: b.id, points: [point(b)], pocket: null });
     const white = path(cue);
-    let target, object, contact;
+    const projection = { white };
+    let target;
     function record(type, a, b) {
-      const route = a === cue ? white : object;
+      const route = a === cue ? white : projection.object;
       if (type === 'rail') route.points.push(point(a));
       if (type === 'pot') route.pocket = point(b);
       if (type === 'hit') {
-        contact = point(a);
-        white.points.push(contact);
+        projection.contact = point(a);
+        white.points.push(projection.contact);
         target = b;
-        object = path(b);
+        projection.object = path(b);
       }
     }
     strike(cue, angle, power);
-    while (!target && step(balls, record, false, true)) {}
-    function finish(b, route) {
-      const single = [b];
-      while (step(single, record, false)) {}
-      route.points.push(point(b));
-    }
-    finish(cue, white);
-    if (target) finish(target, object);
-    return { white, object, contact };
+    while (step(balls, record, false, projection)) {}
+    white.points.push(point(cue));
+    if (target) projection.object.points.push(point(target));
+    return projection;
   }
 
   function trace(balls, angle) {

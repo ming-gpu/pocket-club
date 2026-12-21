@@ -25,6 +25,32 @@ test('the rack has seven balls per side and a legal opening shot', () => {
   assert.ok(events.filter((e) => e.type === 'hit').length >= 14);
   assert.equal(balls[5].down, false);
 });
+test('a strong break moves every ball clear of its starting position', () => {
+  for (const [power, offset] of [
+    [0.8, 0],
+    [0.9, 0],
+    [1, 0],
+    [1, -0.01],
+    [1, 0.01],
+  ]) {
+    const balls = P.rack();
+    const start = balls.map(({ x, y }) => ({ x, y }));
+    const farthest = balls.map(() => 0);
+    P.strike(balls[0], P.openingAngle(balls) + offset, power);
+    let ticks = 0;
+    while (P.step(balls, () => {}, false)) {
+      assert.ok(++ticks < 2400);
+      for (const b of balls) farthest[b.id] = Math.max(farthest[b.id], P.distance(start[b.id], b));
+    }
+    for (const b of balls.slice(1)) {
+      assert.ok(
+        farthest[b.id] > 2 * P.R,
+        `Ball ${b.id} moved ${farthest[b.id]} at power ${power}, offset ${offset}`,
+      );
+    }
+  }
+});
+
 test('a 20% shot matches the recorded two-cushion path within a ball radius', () => {
   const c = P.ball(0, 'cue', 596, 186);
   c.vx = 900;
