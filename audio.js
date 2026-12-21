@@ -19,7 +19,8 @@ const GameAudio = (() => {
       // Collision happens before the game changes turns; don't gate it by whose turn it is.
       return 'collision';
     }
-    if (type === 'pot') return ctx.shooter === 'red' ? 'pocket' : null;
+    if (type === 'pot') return 'pocket';
+    if (type === 'rail') return 'collision';
     if (type === 'end') {
       if (ctx.ended) return null;
       return 'end';

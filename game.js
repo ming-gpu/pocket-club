@@ -61,7 +61,8 @@
     if (typeof GameAudio !== 'undefined' && GameAudio.eventSound) return GameAudio.eventSound(type, ctx);
     if (muted) return null;
     if (type === 'hit') return speed > 55 && s?.turn === 'red' ? 'collision' : null;
-    if (type === 'pot') return s?.turn === 'red' ? 'pocket' : null;
+    if (type === 'pot') return 'pocket';
+    if (type === 'rail') return 'collision';
     if (type === 'end') return endedSound ? null : 'end';
     return null;
   }

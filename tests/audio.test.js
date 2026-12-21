@@ -75,6 +75,8 @@ test('event mapping uses local MP3s for collision, pocket, and game end', () => 
     'collision',
   );
   assert.equal(AudioFx.eventSound('pot', { muted: false, shooter: 'red', speed: 200, now: 1000 }), 'pocket');
+  assert.equal(AudioFx.eventSound('pot', { muted: false, shooter: 'blue', speed: 200, now: 1000 }), 'pocket');
+  assert.equal(AudioFx.eventSound('rail', { muted: false, speed: 200, now: 1000, lastCollisionAt: 0 }), 'collision');
   assert.equal(AudioFx.eventSound('end', { muted: false, shooter: 'red', ended: false }), 'end');
 });
 
@@ -85,14 +87,16 @@ test('mute blocks all mapped sound effects', () => {
   assert.equal(AudioFx.eventSound('end', muted), null);
 });
 
-test('collision sound plays for player and bot shots; pocket sound is player-only', () => {
+test('collision, wall and pocket effects play for either player', () => {
   const botShot = { muted: false, shooter: 'blue', speed: 900, now: 1000, lastCollisionAt: 0, ended: false };
   assert.equal(AudioFx.eventSound('hit', botShot), 'collision');
-  assert.equal(AudioFx.eventSound('pot', botShot), null);
+  assert.equal(AudioFx.eventSound('pot', botShot), 'pocket');
+  assert.equal(AudioFx.eventSound('rail', botShot), 'collision');
 
   const playerShot = { ...botShot, shooter: 'red' };
   assert.equal(AudioFx.eventSound('hit', playerShot), 'collision');
   assert.equal(AudioFx.eventSound('pot', playerShot), 'pocket');
+  assert.equal(AudioFx.eventSound('rail', playerShot), 'collision');
 });
 
 test('collision playback is throttled and win/lose fires once per game end', () => {
