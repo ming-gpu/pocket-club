@@ -22,7 +22,11 @@ The preview uses 50% power until you pull the handle. Watch the percentage under
 
 ## Bot accuracy
 
-Current release: **1.0.2**. The version appears discreetly at the bottom-center edge of the screen, away from the table and controls.
+Current release: **1.1.0**. The version appears discreetly at the bottom-center edge of the screen, away from the table and controls.
+
+## Audio
+
+Ball-to-ball collisions play a local Mac Quack MP3, pocketed balls play a local duck toy MP3, and a game win/lose plays a local puppy bark MP3 once per game end. Collision and pocket effects trigger only on the player's shots. Shot and rail sounds remain the existing synthesized effects. Audio files are stored in `sounds/` and played locally (no runtime hotlinks). Mute and the iOS audio unlock/resume flow are preserved.
 
 Tap the percentage under Bot to choose 80%, 95% or 100%. The default is 95%. The game saves the selection in this browser.
 
