@@ -7,8 +7,9 @@ const Pool = require('../physics.js');
 const game = readFileSync(join(__dirname, '../game.js'), 'utf8');
 
 // Run the actual game handlers with predictable geometry, frames and opening turn.
-function sliderRig(pointerType = 'touch') {
+function controlsRig(pointerType = 'touch') {
   const elements = new Map(), frames = [], shots = [];
+  let angle, time = 0;
   const element = (id) => {
     if (!elements.has(id)) elements.set(id, Object.assign(new EventTarget(), {
       classList: { toggle() {} }, style: { setProperty() {} }, setPointerCapture() {},
@@ -27,7 +28,7 @@ function sliderRig(pointerType = 'touch') {
         Pool.strike(ball, angle, strength);
       },
     },
-    Paint: { resize() {}, frame() {} },
+    Paint: { resize() {}, frame(state) { angle = state.angle; } },
     document: Object.assign(new EventTarget(), {
       querySelector: element, body: element('body'), fonts: { ready: Promise.resolve() },
     }),
@@ -40,20 +41,24 @@ function sliderRig(pointerType = 'touch') {
   return {
     shots,
     shown: () => slider.attributes['aria-valuenow'],
-    pointer(type, clientY) {
-      slider.dispatchEvent(Object.assign(new Event('pointer' + type, { cancelable: true }), {
-        pointerId: 1, pointerType, button: 0, clientX: 25, clientY,
+    angle: () => angle,
+    pointer(type, clientY, clientX = 25, target = '#slider') {
+      element(target).dispatchEvent(Object.assign(new Event('pointer' + type, { cancelable: true }), {
+        pointerId: 1, pointerType, button: 0, clientX, clientY,
       }));
     },
-    advance() {
-      for (let t = 16; t <= 160; t += 16) frames.shift()?.(t);
+    advance(count = 10) {
+      for (let i = 0; i < count; i++) {
+        time += 16;
+        frames.shift()?.(time);
+      }
     },
   };
 }
 
 for (const type of ['touch', 'mouse']) {
   test(`${type} release fires at the last displayed power, not the lift position`, () => {
-    const r = sliderRig(type);
+    const r = controlsRig(type);
     r.pointer('down', 100);
     r.pointer('move', 185);
     assert.equal(r.shown(), '50');
@@ -64,7 +69,7 @@ for (const type of ['touch', 'mouse']) {
 }
 
 test('small touch movements around the chosen power do not change the shot', () => {
-  const r = sliderRig();
+  const r = controlsRig();
   r.pointer('down', 100);
   r.pointer('move', 180);
   r.pointer('move', 185); // A small but intentional adjustment still works.
@@ -76,7 +81,7 @@ test('small touch movements around the chosen power do not change the shot', () 
 });
 
 test('dragging back to zero cancels even if the lift position moves down again', () => {
-  const r = sliderRig();
+  const r = controlsRig();
   r.pointer('down', 100);
   r.pointer('move', 185);
   r.pointer('move', 100);
@@ -84,4 +89,42 @@ test('dragging back to zero cancels even if the lift position moves down again',
   r.pointer('up', 115);
   r.advance();
   assert.deepEqual(r.shots, []);
+});
+
+for (const type of ['touch', 'mouse']) {
+  test(`${type} aim release keeps the last dragged angle`, () => {
+    const r = controlsRig(type);
+    const aim = (event, x, y) => r.pointer(event, y, x, '#game');
+    r.advance(1);
+    const initial = r.angle();
+    aim('down', 260, 440);
+    aim('move', 260, 400);
+    r.advance(1);
+    const selected = r.angle();
+    assert.notEqual(selected, initial);
+    aim('up', 260, 380);
+    r.advance(1);
+    assert.equal(r.angle(), selected);
+    assert.deepEqual(r.shots, []);
+  });
+}
+
+test('aim ignores small touch wobble but accepts accumulated drag movement', () => {
+  const r = controlsRig();
+  const aim = (event, y) => r.pointer(event, y, 260, '#game');
+  aim('down', 440);
+  r.advance(1);
+  const initial = r.angle();
+  aim('move', 439);
+  aim('move', 438);
+  r.advance(1);
+  assert.equal(r.angle(), initial);
+  aim('move', 436);
+  r.advance(1);
+  const selected = r.angle();
+  assert.notEqual(selected, initial);
+  aim('move', 437);
+  aim('up', 438);
+  r.advance(1);
+  assert.equal(r.angle(), selected);
 });

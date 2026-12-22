@@ -277,6 +277,7 @@
       wake();
     else last = 0;
   }
+  const TOUCH_SLOP = 3; // CSS pixels
   const horizontal = matchMedia('(min-aspect-ratio: 3/2) and (max-height: 600px)');
   function coords(e) {
     const box = game.getBoundingClientRect();
@@ -297,6 +298,7 @@
       id: e.pointerId,
       kind,
       point: p,
+      x: e.clientX,
       y: e.clientY,
       length: Math.max(60, Math.min(slider.clientHeight * 0.85, window.innerHeight - e.clientY - 24)),
     };
@@ -310,9 +312,15 @@
       const pull = clamp((e.clientY - gesture.y) / gesture.length, 0, 1);
       // Ignore small touch wobbles, but always let the slider reach either end.
       if (e.pointerType !== 'touch' || pull === 0 || pull === 1 ||
-          Math.abs(pull - s.pull) * gesture.length >= 3) power(pull);
+          Math.abs(pull - s.pull) * gesture.length >= TOUCH_SLOP) power(pull);
       wake();
       return;
+    }
+    if (gesture.kind === 'aim' && e.pointerType === 'touch') {
+      // Measure from the last accepted point so slow drags still move the cue.
+      if (Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) < TOUCH_SLOP) return;
+      gesture.x = e.clientX;
+      gesture.y = e.clientY;
     }
     const p = coords(e),
       c = s.balls[0],
@@ -334,8 +342,8 @@
   function end(e) {
     if (!gesture || gesture.id !== e.pointerId) return;
     const fire = gesture.kind === 'power';
-    // Lifting the pointer fires at the selected power; it doesn't adjust it.
-    if (!fire) move(e);
+    // Preserve the last drag update for both aim and power when lifting.
+    if (gesture.kind === 'place') move(e);
     gesture = null;
     if (fire) release();
   }
