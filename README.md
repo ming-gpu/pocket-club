@@ -47,3 +47,7 @@ The browser tests require Playwright for Python, Playwright WebKit and Google Ch
 - `python3 tests/opening.py` checks both possible starters in WebKit and Chrome and verifies that the next player gets control after the break.
 - `python3 tests/blocked.py` shows the bot playing a combination, a bank, and kicks off one and two cushions.
 - `python3 tests/mobile.py` checks ten viewport sizes, accuracy selection, reloads, aiming, shot cancellation, new layouts and bot turns. WebKit uses pointer drags and touch taps. Chrome uses touch events for the drags and tests an interrupted touch.
+
+## License
+
+Pocket Club’s original code and documentation are licensed under [MITNC-1.0](LICENSE) (MIT + NO CLAUDE), a source-available license distinct from standard MIT. Bundled audio is not covered by this license. The Barlow and Lobster fonts retain their own [Barlow](fonts/barlow-LICENSE.txt) and [Lobster](fonts/lobster-LICENSE.txt) licenses.
