@@ -30,67 +30,23 @@
       localStorage.setItem('clubPreview', s.preview ? '1' : '0');
     } catch {}
   }
-  let audio,
-    lastSound = 0,
-    lastCollisionAt = 0,
-    endedSound = false;
-  const SOUND_FILES = (typeof GameAudio !== 'undefined' && GameAudio.FILES) || {
-    collision: 'sounds/mac-quack.mp3',
-    pocket: 'sounds/duck-toy-sound.mp3',
-    end: 'sounds/puppy-bark.mp3',
-  };
-  const soundPlayer = typeof GameAudio !== 'undefined' ? GameAudio.createPlayer(window.Audio) : null;
-  function primeClips() {
-    soundPlayer?.unlock();
-  }
-  function syncSoundMute() {
-    soundPlayer?.setMuted(muted);
-  }
-  function clip(name) {
-    return soundPlayer?.clip(name) || null;
-  }
-  function mapEventSound(type, speed) {
-    const ctx = {
-      muted,
-      speed,
-      shooter: s?.turn,
-      now: performance.now(),
-      lastCollisionAt,
-      ended: endedSound,
-    };
-    if (typeof GameAudio !== 'undefined' && GameAudio.eventSound) return GameAudio.eventSound(type, ctx);
-    if (muted) return null;
-    if (type === 'hit') return speed > 55 && s?.turn === 'red' ? 'collision' : null;
-    if (type === 'pot') return 'pocket';
-    if (type === 'rail') return 'collision';
-    if (type === 'end') return endedSound ? null : 'end';
-    return null;
-  }
+  let audio, soundPlayer, endedSound = false;
+  try {
+    audio = new (window.AudioContext || window.webkitAudioContext)();
+    soundPlayer = GameAudio.createPlayer(audio);
+  } catch {}
   function unlock() {
-    if (muted) return;
-    try {
-      audio ??= new (window.AudioContext || window.webkitAudioContext)();
-      if (audio.state !== 'running') audio.resume().catch(() => {});
-    } catch {}
-    primeClips();
+    if (!muted) soundPlayer?.unlock();
   }
-  function playClip(name) {
-    if (muted || !name) return false;
-    return soundPlayer?.play(name, muted, performance.now()) || false;
+  function playEffect(type) {
+    if (!soundPlayer) return false;
+    const name = GameAudio.eventSound(type, { muted, ended: endedSound });
+    return name ? soundPlayer.play(name) : false;
   }
-  function sound(type, speed) {
-    const mapped = mapEventSound(type, speed);
-    if (mapped) {
-      if (mapped === 'collision') lastCollisionAt = performance.now();
-      playClip(mapped);
-      return;
-    }
-    // Shot/rail remain synthesized as before.
-    if (type !== 'rail' && type !== 'shot') return;
-    if (muted || !audio || audio.state !== 'running') return;
+  function shotSound(speed) {
+    if (muted || !soundPlayer || audio.state !== 'running') return;
     const t = audio.currentTime;
-    const f = { rail: 210, shot: 565 }[type];
-    if (type === 'shot') lastSound = t;
+    const f = 565;
     const loud = clamp((speed || 800) / 1600, 0.08, 1) * 0.16;
     for (const n of [1, 1.79, 3.8]) {
       const osc = audio.createOscillator(),
@@ -101,19 +57,13 @@
       gain.gain.setValueAtTime(loud / n, t);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.067 / Math.sqrt(n));
       osc.connect(gain);
-      gain.connect(audio.destination);
+      gain.connect(soundPlayer.output);
       osc.start(t);
-      osc.stop(t + 0.26);
+      osc.stop(t + 0.08);
     }
   }
-  function playEndSound() {
-    const name = mapEventSound('end', 0);
-    if (!name) return false;
-    endedSound = true;
-    return playClip(name);
-  }
   function soundButton() {
-    syncSoundMute();
+    soundPlayer?.setMuted(muted);
     $('#sound use').setAttribute('href', muted ? '#mute' : '#volume');
     $('#sound').title = muted ? 'Enable sounds' : 'Mute sounds';
     $('#sound').setAttribute('aria-label', $('#sound').title);
@@ -208,7 +158,7 @@
     const c = s.balls[0];
     const shotAngle = s.turn === 'blue' ? Pool.executionAngle(s.angle, skill) : s.angle;
     Pool.strike(c, shotAngle, s.strength);
-    sound('shot', Math.hypot(c.vx, c.vy));
+    shotSound(Math.hypot(c.vx, c.vy));
     power(0);
     s.phase = 'rolling';
     s.turnId++;
@@ -218,14 +168,8 @@
     elapsed = 0;
     score();
   }
-  function collision(type, a, b, speed) {
-    if (type === 'hit') {
-      if (speed > 55) sound(type, speed);
-    } else if (type === 'pot') {
-      sound(type, speed);
-    } else {
-      if (speed > 55) sound(type, speed);
-    }
+  function collision(type, a, b) {
+    playEffect(type);
     if (type === 'hit' && !a.id && !s.first) s.first = b.color;
     if (type === 'pot') {
       s.pots.push(a.color);
@@ -238,7 +182,8 @@
     if (result.winner) {
       s.phase = 'over';
       s.turn = result.winner;
-      playEndSound();
+      playEffect('end');
+      endedSound = true;
       score();
       show(
         s.turn === 'red' ? 'You win!' : 'Bot wins',
@@ -544,7 +489,7 @@
     unlock();
     save();
     soundButton();
-    sound('hit', 800);
+    playEffect('hit');
   };
   function resize() {
     cancel();
@@ -556,6 +501,9 @@
     last = 0;
     wake();
   });
+  // Touch activation is delivered on release, including when the bot is on the table.
+  window.addEventListener('pointerup', unlock, { passive: true });
+  window.addEventListener('click', unlock);
   window.addEventListener('blur', () => cancel());
   new ResizeObserver(resize).observe(game);
   window.addEventListener('orientationchange', () => cancel());

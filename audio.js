@@ -2,136 +2,78 @@
 
 const GameAudio = (() => {
   const FILES = {
-    collision: 'sounds/mac-quack.mp3',
-    pocket: 'sounds/duck-toy-sound.mp3',
+    collision: 'sounds/mac-quack-trimmed.wav',
+    pocket: 'sounds/duck-toy-trimmed.wav',
     end: 'sounds/puppy-bark.mp3',
   };
-  // Collision sounds are throttled to avoid machine-gun playback on breaks.
-  const THROTTLE_MS = { collision: 90, pocket: 0, end: 0 };
 
-  function eventSound(type, ctx = {}) {
-    if (ctx.muted) return null;
-    if (type === 'hit') {
-      if ((ctx.speed || 0) <= 55) return null;
-      const last = ctx.lastCollisionAt ?? 0;
-      const now = ctx.now ?? 0;
-      if (THROTTLE_MS.collision && now - last < THROTTLE_MS.collision) return null;
-      // Collision happens before the game changes turns; don't gate it by whose turn it is.
-      return 'collision';
-    }
+  function eventSound(type, { muted, ended } = {}) {
+    if (muted) return null;
+    if (type === 'hit' || type === 'rail') return 'collision';
     if (type === 'pot') return 'pocket';
-    if (type === 'rail') return 'collision';
-    if (type === 'end') {
-      if (ctx.ended) return null;
-      return 'end';
-    }
+    if (type === 'end' && !ended) return 'end';
     return null;
   }
 
-  // Reuse the exact Audio elements primed during a user gesture. Safari/iOS
-  // does not reliably transfer that activation to cloneNode() media elements.
-  function createPlayer(AudioCtor) {
-    const clips = {};
-    let lastCollisionAt = -Infinity,
-      mutedState = false;
-    const pendingUnlocks = new Set();
-    const queuedPlayback = new WeakMap();
+  async function fetchBytes(url) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`Could not load ${url}: HTTP ${response.status}`);
+    return response.arrayBuffer();
+  }
 
-    function clip(name) {
-      if (!FILES[name] || !AudioCtor) return null;
-      if (!clips[name]) {
-        clips[name] = new AudioCtor(FILES[name]);
-        clips[name].preload = 'auto';
-      }
-      return clips[name];
+  function createPlayer(context, load = fetchBytes) {
+    const output = context.createGain();
+    output.connect(context.destination);
+    const collisionMix = context.createGain();
+    collisionMix.gain.value = 0.12; // Leave headroom for several quacks on a break.
+    collisionMix.connect(output);
+    const buffers = new Map();
+    const loading = new Map();
+    let muted = false;
+    let muteGeneration = 0;
+    let resuming;
+
+    // Fetch/decode ahead of the first shot so there is no seek or loading delay.
+    for (const [name, url] of Object.entries(FILES)) {
+      loading.set(name, Promise.resolve().then(() => load(url))
+        .then((bytes) => context.decodeAudioData(bytes))
+        .then((buffer) => { buffers.set(name, buffer); return buffer; })
+        .catch((error) => { console.warn(error); return null; }));
     }
 
     function unlock() {
-      for (const name of Object.keys(FILES)) {
-        const a = clip(name);
-        if (!a || a._primed) continue;
-        a._primed = true;
-        try {
-          a.muted = true;
-          const pending = a.play();
-          if (pending && typeof pending.then === 'function') {
-            const unlockPending = pending.then(() => {
-              pendingUnlocks.delete(a);
-              a._unlockPending = null;
-              a._primed = true;
-              const queued = queuedPlayback.get(a);
-              queuedPlayback.delete(a);
-              if (!mutedState && queued) {
-                queued();
-              } else {
-                a.pause();
-                try { a.currentTime = 0; } catch {}
-                a.muted = mutedState;
-              }
-            }).catch(() => {
-              // A later tap may retry unlock if Safari rejected the first play.
-              a._primed = false;
-              a._unlockPending = null;
-              queuedPlayback.delete(a);
-              pendingUnlocks.delete(a);
-            });
-            pendingUnlocks.add(a);
-            a._unlockPending = unlockPending;
-          } else {
-            a.pause();
-            try { a.currentTime = 0; } catch {}
-          }
-          // Changing muted immediately can cancel Safari's activation attempt.
-          // Playback will unmute this same element when the unlock promise settles.
-          if (!pending || typeof pending.then !== 'function') a.muted = mutedState;
-          else if (pendingUnlocks.has(a)) {
-            a._unlockPending.then(() => { a.muted = mutedState; });
-          }
-        } catch {
-          a._primed = false;
-          a.muted = false;
-        }
-      }
+      if (context.state === 'running' || resuming) return;
+      // Call resume inside the real gesture (especially on iOS).
+      resuming = context.resume().then(() => true, () => false).finally(() => { resuming = null; });
     }
 
     function setMuted(value) {
-      mutedState = !!value;
-      for (const a of Object.values(clips)) {
-        a.muted = mutedState;
-      }
+      if (value && !muted) muteGeneration++;
+      muted = !!value;
+      output.gain.value = muted ? 0 : 1;
     }
 
-    function play(name, muted, now = 0) {
-      setMuted(muted);
-      if (mutedState) return false;
-      if (name === 'collision') {
-        if (now - lastCollisionAt < THROTTLE_MS.collision) return false;
-        lastCollisionAt = now;
-      }
-      const a = clip(name);
-      if (!a) return false;
-      try {
-        const startPlayback = () => {
-          a.muted = false;
-          a.currentTime = 0;
-          const pending = a.play();
-          if (pending && typeof pending.catch === 'function') pending.catch(() => {});
-        };
-        if (pendingUnlocks.has(a)) {
-          queuedPlayback.set(a, startPlayback);
-        } else {
-          startPlayback();
-        }
-        return true;
-      } catch {
-        return false;
-      }
+    function play(name) {
+      if (muted || !loading.has(name) || (context.state !== 'running' && !resuming)) return false;
+      const generation = muteGeneration;
+      const start = (buffer) => {
+        if (!buffer || muted || generation !== muteGeneration || context.state !== 'running') return;
+        // Each effect has a new one-shot source. Starting it can't seek or stop another effect.
+        const voice = context.createBufferSource();
+        voice.buffer = buffer;
+        voice.connect(name === 'collision' ? collisionMix : output);
+        voice.onended = () => voice.disconnect();
+        voice.start();
+      };
+      if (buffers.has(name) && context.state === 'running') start(buffers.get(name));
+      else Promise.all([loading.get(name), resuming]).then(([buffer]) => start(buffer));
+      return true;
     }
 
-    return { clip, unlock, play, setMuted };
+    return { output, unlock, play, setMuted };
   }
 
-  return { FILES, THROTTLE_MS, eventSound, createPlayer };
+  return { FILES, eventSound, createPlayer };
 })();
 
 if (typeof module !== 'undefined') module.exports = GameAudio;

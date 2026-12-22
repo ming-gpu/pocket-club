@@ -5,7 +5,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-FILES = {'/', '/index.html', '/style.css', '/game.js', '/physics.js', '/draw.js',
+FILES = {'/', '/index.html', '/style.css', '/game.js', '/physics.js', '/draw.js', '/audio.js',
+         '/sounds/mac-quack-trimmed.wav', '/sounds/duck-toy-trimmed.wav', '/sounds/puppy-bark.mp3',
          '/fonts/barlow-600.woff2', '/fonts/barlow-800.woff2', '/fonts/lobster.woff2',
          '/fonts/lobster-LICENSE.txt', '/fonts/barlow-LICENSE.txt'}
 

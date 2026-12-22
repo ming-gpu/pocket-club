@@ -4,7 +4,7 @@ Play eight-ball pool against a bot on your phone, tablet or computer. Adjust the
 
 ## Run locally
 
-Open `index.html` in a browser or run `python3 preview.py` and visit [the local preview](http://127.0.0.1:8193/). The game needs no build step. It loads its fonts from the `fonts` directory.
+Run `python3 preview.py` and visit [the local preview](http://127.0.0.1:8193/). The game needs no build step. It loads its fonts from the `fonts` directory.
 
 To test on a phone or tablet on the same Wi-Fi network, run `python3 preview.py <local IPv4 address>` on your computer. Open the printed address in the mobile browser.
 
@@ -22,11 +22,11 @@ The preview uses 50% power until you pull the handle. Watch the percentage under
 
 ## Bot accuracy
 
-Current release: **1.1.1**. The version appears discreetly at the bottom-center edge of the screen, away from the table and controls.
+Current release: **1.1.4**. The version appears discreetly at the bottom-center edge of the screen, away from the table and controls.
 
 ## Audio
 
-Ball-to-ball and cushion collisions play a local Mac Quack MP3, pocketed balls play a local duck toy MP3 on either player's shots, and a game win/lose plays a local puppy bark MP3 once per game end. Shot sounds remain synthesized; rail impacts now use the Mac Quack MP3. Audio files are stored in `sounds/` and played locally (no runtime hotlinks). Mute and the iOS audio unlock/resume flow are preserved.
+Each ball-to-ball and cushion collision plays the Mac Quack. Either player's pocketed balls play the duck-toy sound, and the puppy bark plays once at game end. The two duck clips are trimmed and stored as short mono WAVs. The browser decodes each effect once and plays collisions from memory without cutting off overlapping sounds. A tap, click, or keyboard shot unlocks audio, subject to the browser's autoplay policy. Shot sounds are synthesized. All clips are served from `sounds/`.
 
 Tap the percentage under Bot to choose 80%, 95% or 100%. The default is 95%. The game saves the selection in this browser.
 
@@ -36,7 +36,7 @@ The bot compares shots using the same physics as the game. It considers the next
 
 ## Checks
 
-Run `node --test tests/*.test.js` for the physics and bot checks. These cover 1,000 shuffled triangles, how far each ball moves on a strong break, rolling through rebounds, pocket geometry, fouls, and 240 open positions across six pockets and five cut angles. The fixed color order in `tests/fixture.js` provides a repeatable opening break for the tests.
+Run `node --test tests/*.test.js` for the audio, physics, and bot checks. These cover 1,000 shuffled triangles, how far each ball moves on a strong break, rolling through rebounds, pocket geometry, fouls, and 240 open positions across six pockets and five cut angles. The fixed color order in `tests/fixture.js` provides a repeatable opening break for the tests.
 
 Run `EXTENDED=1 node --test tests/bot.test.js` to measure the three accuracy settings on 2,400 positions from a different random seed. The test verifies a legal pot with a separate reference shot before including each position.
 
