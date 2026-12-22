@@ -306,12 +306,18 @@
   }
   function move(e) {
     if (!gesture || gesture.id !== e.pointerId) return;
+    if (gesture.kind === 'power') {
+      const pull = clamp((e.clientY - gesture.y) / gesture.length, 0, 1);
+      // Ignore small touch wobbles, but always let the slider reach either end.
+      if (e.pointerType !== 'touch' || pull === 0 || pull === 1 ||
+          Math.abs(pull - s.pull) * gesture.length >= 3) power(pull);
+      wake();
+      return;
+    }
     const p = coords(e),
       c = s.balls[0],
       prev = gesture.point;
-    if (gesture.kind === 'power') {
-      power((e.clientY - gesture.y) / gesture.length);
-    } else if (gesture.kind === 'place') {
+    if (gesture.kind === 'place') {
       const point = { x: clamp(p.x, RADIUS, 800 - RADIUS), y: clamp(p.y, RADIUS, 1600 - RADIUS) };
       if (Pool.canPlace(point, s.balls)) {
         c.x = point.x;
@@ -327,8 +333,9 @@
   const RADIUS = Pool.R;
   function end(e) {
     if (!gesture || gesture.id !== e.pointerId) return;
-    move(e);
     const fire = gesture.kind === 'power';
+    // Lifting the pointer fires at the selected power; it doesn't adjust it.
+    if (!fire) move(e);
     gesture = null;
     if (fire) release();
   }
