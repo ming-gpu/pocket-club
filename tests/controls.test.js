@@ -109,22 +109,22 @@ for (const type of ['touch', 'mouse']) {
   });
 }
 
-test('aim ignores small touch wobble but accepts accumulated drag movement', () => {
+test('one-pixel touch aim steps move the cue continuously and release keeps the angle', () => {
   const r = controlsRig();
   const aim = (event, y) => r.pointer(event, y, 260, '#game');
   aim('down', 440);
   r.advance(1);
-  const initial = r.angle();
-  aim('move', 439);
-  aim('move', 438);
-  r.advance(1);
-  assert.equal(r.angle(), initial);
-  aim('move', 436);
-  r.advance(1);
-  const selected = r.angle();
-  assert.notEqual(selected, initial);
-  aim('move', 437);
-  aim('up', 438);
+  let selected = r.angle();
+  for (const y of [439, 438, 437]) {
+    aim('move', y);
+    r.advance(1);
+    const next = r.angle();
+    assert.notEqual(next, selected, `1px touch aim step to y=${y} must turn the cue`);
+    assert.ok(Math.abs(next - selected) < 0.05, 'a 1px step must stay a fine adjustment');
+    selected = next;
+  }
+  aim('up', 400); // Lifting away from the last drag point must not jump the aim.
   r.advance(1);
   assert.equal(r.angle(), selected);
+  assert.deepEqual(r.shots, []);
 });

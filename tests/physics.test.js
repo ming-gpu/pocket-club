@@ -227,3 +227,33 @@ test('preview ignores the rest of the rack after the first hit', () => {
     assert.deepEqual(P.preview(balls, angle, power), P.preview(balls.slice(0, 2), angle, power));
   }
 });
+test('trace picks the earliest direct hit regardless of ball order and ignores balls behind', () => {
+  const balls = [
+    P.ball(0, 'cue', 400, 800),
+    P.ball(1, 'red', 600, 800),
+    P.ball(2, 'blue', 500, 800),
+    P.ball(3, 'red', 300, 800),
+  ];
+  const original = structuredClone(balls);
+  const guide = P.trace(balls, 0);
+  assert.equal(guide.target, balls[2]);
+  assert.ok(Math.abs(guide.x - (500 - 2 * P.R)) < 1e-9);
+  assert.equal(guide.y, 800);
+  assert.deepEqual(balls, original);
+});
+test('trace includes glancing contacts and stops at rail or pocket limits otherwise', () => {
+  const cue = P.ball(0, 'cue', 400, 800);
+  const within = P.ball(1, 'red', 600, 800 + 1.9 * P.R);
+  const glancing = P.trace([cue, within], 0);
+  assert.equal(glancing.target, within);
+  assert.ok(Math.abs(P.distance(glancing, within) - 2 * P.R) < 1e-9);
+
+  const beyond = P.ball(1, 'red', 600, 800 + 2.01 * P.R);
+  const missed = P.trace([cue, beyond], 0);
+  assert.equal(missed.target, null);
+  assert.ok(missed.x > 780 && missed.x < 800 && missed.y === 800);
+
+  const top = P.trace([cue], -Math.PI / 2);
+  assert.equal(top.target, null);
+  assert.ok(top.y > 0 && top.y < 55 && Math.abs(top.x - 400) < 1e-9);
+});

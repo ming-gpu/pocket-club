@@ -285,7 +285,15 @@ const Pool = (() => {
         target = b;
       }
     }
-    for (let t = 0; t < len; t += 2) {
+    // Only samples near the cushions need rail and pocket checks. Skip the
+    // interior samples while preserving the same 2px sampling grid.
+    let t = 0;
+    if (c.x > 55 && c.x < W - 55 && c.y > 55 && c.y < H - 55) {
+      const tx = dx > 0 ? (W - 55 - c.x) / dx : dx < 0 ? (55 - c.x) / dx : Infinity;
+      const ty = dy > 0 ? (H - 55 - c.y) / dy : dy < 0 ? (55 - c.y) / dy : Infinity;
+      t = Math.max(0, Math.floor(Math.min(tx, ty) / 2) * 2);
+    }
+    for (; t < len; t += 2) {
       const point = { x: c.x + t * dx, y: c.y + t * dy };
       if (point.x > 55 && point.x < W - 55 && point.y > 55 && point.y < H - 55) continue;
       if (railHit(point) || hole(point)) {

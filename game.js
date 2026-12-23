@@ -298,7 +298,6 @@
       id: e.pointerId,
       kind,
       point: p,
-      x: e.clientX,
       y: e.clientY,
       length: Math.max(60, Math.min(slider.clientHeight * 0.85, window.innerHeight - e.clientY - 24)),
     };
@@ -315,12 +314,6 @@
           Math.abs(pull - s.pull) * gesture.length >= TOUCH_SLOP) power(pull);
       wake();
       return;
-    }
-    if (gesture.kind === 'aim' && e.pointerType === 'touch') {
-      // Measure from the last accepted point so slow drags still move the cue.
-      if (Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) < TOUCH_SLOP) return;
-      gesture.x = e.clientX;
-      gesture.y = e.clientY;
     }
     const p = coords(e),
       c = s.balls[0],

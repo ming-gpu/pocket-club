@@ -303,7 +303,8 @@ const Paint = (() => {
     ctx.restore();
   }
 
-  let previous;
+  let previous,
+    guide;
   function showPreview(s) {
     const cue = s.balls[0];
     const power = s.phase === 'stroke' ? s.strength : s.pull || 0.5;
@@ -372,8 +373,25 @@ const Paint = (() => {
 
   function aim(s) {
     if (s.preview && s.turn === 'red') return showPreview(s);
-    const c = s.balls[0],
-      { x, y, target } = Pool.trace(s.balls, s.angle);
+    const c = s.balls[0];
+    if (
+      !guide ||
+      guide.balls !== s.balls ||
+      guide.angle !== s.angle ||
+      guide.x !== c.x ||
+      guide.y !== c.y ||
+      guide.turnId !== s.turnId
+    ) {
+      guide = {
+        balls: s.balls,
+        x: c.x,
+        y: c.y,
+        angle: s.angle,
+        turnId: s.turnId,
+        path: Pool.trace(s.balls, s.angle),
+      };
+    }
+    const { x, y, target } = guide.path;
     ctx.save();
     ctx.lineCap = 'round';
     ctx.shadowColor = '#001a1d99';
