@@ -73,7 +73,18 @@ const GameAudio = (() => {
     return { output, unlock, play, setMuted };
   }
 
-  return { FILES, eventSound, createPlayer };
+  function setPlayback(enabled, nav = typeof navigator === 'undefined' ? null : navigator) {
+    try {
+      const session = nav?.audioSession;
+      if (!session) return false;
+      session.type = enabled ? 'playback' : 'auto';
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  return { FILES, eventSound, createPlayer, setPlayback };
 })();
 
 if (typeof module !== 'undefined') module.exports = GameAudio;

@@ -22,11 +22,11 @@ The preview uses 50% power until you pull the handle. Watch the percentage under
 
 ## Bot accuracy
 
-Current release: **1.1.7**. The version appears discreetly at the bottom-center edge of the screen, away from the table and controls.
+Current release: **1.1.8**. The version appears discreetly at the bottom-center edge of the screen, away from the table and controls.
 
 ## Audio
 
-Each ball-to-ball and cushion collision plays the Mac Quack. Either player's pocketed balls play the duck-toy sound, and the puppy bark plays once at game end. The two duck clips are trimmed and stored as short mono WAVs. The browser decodes each effect once and plays collisions from memory without cutting off overlapping sounds. A tap, click, or keyboard shot unlocks audio, subject to the browser's autoplay policy. Shot sounds are synthesized. All clips are served from `sounds/`.
+Sound starts off every time the game is opened or reloaded. Tap the speaker button to turn it on; the choice lasts for that page visit, including new games, until you mute it or reload. Each ball-to-ball and cushion collision plays the Mac Quack. Either player's pocketed balls play the duck-toy sound, and the puppy bark plays once at game end. The two duck clips are trimmed and stored as short mono WAVs. The browser decodes each effect once and plays collisions from memory without cutting off overlapping sounds. Tapping the speaker button to enable sound also unlocks audio and requests the `playback` audio session type where supported, allowing Web Audio to follow media volume and play through the iPhone silent switch; browsers without that API use normal Web Audio fallback. Shot sounds are synthesized. All clips are served from `sounds/`.
 
 Tap the percentage under Bot to choose 80%, 95% or 100%. The default is 95%. The game saves the selection in this browser.
 

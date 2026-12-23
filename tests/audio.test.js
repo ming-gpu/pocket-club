@@ -106,6 +106,33 @@ test('all impact strengths and both players map to the requested effects', () =>
   assert.equal(AudioFx.eventSound('end', { ended: true }), null);
 });
 
+test('audio session playback is opt-in and safe when unavailable or rejected', () => {
+  const session = { type: 'auto' };
+  assert.equal(AudioFx.setPlayback(true, { audioSession: session }), true);
+  assert.equal(session.type, 'playback');
+  assert.equal(AudioFx.setPlayback(false, { audioSession: session }), true);
+  assert.equal(session.type, 'auto');
+
+  assert.equal(AudioFx.setPlayback(true, {}), false);
+  assert.equal(AudioFx.setPlayback(true, null), false);
+
+  const blockedAccess = {
+    get audioSession() {
+      throw new Error('blocked');
+    },
+  };
+  assert.equal(AudioFx.setPlayback(true, blockedAccess), false);
+
+  const rejected = {
+    audioSession: {
+      set type(value) {
+        throw new Error(`cannot set ${value}`);
+      },
+    },
+  };
+  assert.equal(AudioFx.setPlayback(true, rejected), false);
+});
+
 test('both duck effect files cross -40 dBFS within the first millisecond', () => {
   for (const name of ['collision', 'pocket']) {
     const wav = readFileSync(join(__dirname, '..', AudioFx.FILES[name]));

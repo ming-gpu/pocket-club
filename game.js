@@ -14,19 +14,17 @@
     last = 0,
     elapsed = 0,
     skill = 1,
-    muted = false,
+    muted = true,
     initialPreview = false;
   const levels = Pool.accuracyLevels.map((value) => value + '%');
   try {
     skill = levels.indexOf(localStorage.getItem('clubAccuracy') || '95%');
     if (skill < 0) skill = 1;
-    muted = localStorage.getItem('clubMute') === '1';
     initialPreview = localStorage.getItem('clubPreview') === '1';
   } catch {}
   function save() {
     try {
       localStorage.setItem('clubAccuracy', levels[skill]);
-      localStorage.setItem('clubMute', muted ? '1' : '0');
       localStorage.setItem('clubPreview', s.preview ? '1' : '0');
     } catch {}
   }
@@ -35,8 +33,14 @@
     audio = new (window.AudioContext || window.webkitAudioContext)();
     soundPlayer = GameAudio.createPlayer(audio);
   } catch {}
+  function setPlayback(enabled) {
+    if (typeof GameAudio !== 'undefined') GameAudio.setPlayback(enabled);
+  }
   function unlock() {
-    if (!muted) soundPlayer?.unlock();
+    if (muted) return;
+    // Request playback synchronously in the gesture before Web Audio resumes.
+    setPlayback(true);
+    soundPlayer?.unlock();
   }
   function playEffect(type) {
     if (!soundPlayer) return false;
@@ -493,8 +497,10 @@
     });
   };
   $('#sound').onclick = () => {
+    const enabling = muted;
     muted = !muted;
-    unlock();
+    if (enabling) unlock();
+    else setPlayback(false);
     save();
     soundButton();
     playEffect('hit');
