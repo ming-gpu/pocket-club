@@ -11,6 +11,94 @@ function roll(balls) {
   return events;
 }
 
+function sumSquaredSpeed(balls) {
+  return balls.reduce((sum, b) => sum + b.vx * b.vx + b.vy * b.vy, 0);
+}
+
+test('equal-mass full hits conserve momentum, separate once, and lose moderate energy', () => {
+  const cue = P.ball(0, 'cue', 400, 800);
+  const object = P.ball(1, 'blue', 400 + 2 * P.R - 0.01, 800);
+  cue.vx = 1000;
+  const before = sumSquaredSpeed([cue, object]);
+  const hits = [];
+  P.step([cue, object], (type, a, b) => {
+    if (type === 'hit') hits.push({ a, b, avx: a.vx, avy: a.vy, bvx: b.vx, bvy: b.vy });
+  });
+  assert.equal(hits.length, 1);
+  const hit = hits[0];
+  const after = sumSquaredSpeed([cue, object]);
+  const struck = Math.hypot(object.vx, object.vy);
+  assert.ok(Math.abs(hit.avx + hit.bvx - (cue.vx + object.vx)) < 1e-9, 'impact momentum x');
+  assert.ok(Math.abs(hit.avy + hit.bvy - (cue.vy + object.vy)) < 1e-9, 'impact momentum y');
+  assert.ok(struck > 900 && struck < 980, `struck speed ${struck} should be clearly below 1000`);
+  assert.ok(Math.hypot(cue.vx, cue.vy) < struck * 0.1, 'striker should slow sharply on a full hit');
+  assert.ok(after > before * 0.85 && after < before * 0.95, `summed squared speeds ${before} -> ${after}`);
+  const repeat = [];
+  P.step([cue, object], (type) => repeat.push(type));
+  assert.ok(!repeat.includes('hit'), 'separating balls must not receive another impulse');
+});
+
+test('glancing hits preserve tangential velocity and impact momentum', () => {
+  const angle = Math.PI / 4;
+  const cue = P.ball(0, 'cue', 200, 800);
+  const object = P.ball(
+    1,
+    'blue',
+    200 + 2 * P.R * Math.cos(angle) + 0.99 * 1000 * P.dt,
+    800 + 2 * P.R * Math.sin(angle),
+  );
+  cue.vx = 1000;
+  let hit;
+  P.step([cue, object], (type, a, b) => {
+    if (type !== 'hit') return;
+    const d = P.distance(a, b);
+    hit = { a, b, nx: (b.x - a.x) / d, ny: (b.y - a.y) / d, avx: a.vx, avy: a.vy, bvx: b.vx, bvy: b.vy };
+  });
+  assert.ok(hit, 'offset balls should collide');
+  const tx = -hit.ny,
+    ty = hit.nx;
+  const aBefore = hit.avx * tx + hit.avy * ty;
+  const aAfter = cue.vx * tx + cue.vy * ty;
+  const bBefore = hit.bvx * tx + hit.bvy * ty;
+  const bAfter = object.vx * tx + object.vy * ty;
+  assert.ok(Math.abs(aAfter - aBefore) < 1e-9, 'cue tangential velocity changed');
+  assert.ok(Math.abs(bAfter - bBefore) < 1e-9, 'object tangential velocity changed');
+  assert.ok(Math.abs(hit.avx + hit.bvx - cue.vx - object.vx) < 1e-9, 'momentum x');
+  assert.ok(Math.abs(hit.avy + hit.bvy - cue.vy - object.vy) < 1e-9, 'momentum y');
+  const closing = hit.nx * (hit.avx - hit.bvx) + hit.ny * (hit.avy - hit.bvy);
+  const opening = hit.nx * (cue.vx - object.vx) + hit.ny * (cue.vy - object.vy);
+  assert.ok(closing > 0 && opening < 0 && Math.abs(opening) < closing, 'normal speed should reverse with loss');
+});
+
+test('overlapping separating balls are not given an impulse', () => {
+  const cue = P.ball(0, 'cue', 400, 800);
+  const object = P.ball(1, 'blue', 400 + 2 * P.R - 10, 800);
+  cue.vx = -600;
+  object.vx = 600;
+  const drag = 1 - P.dt * 0.47;
+  const hits = [];
+  P.step([cue, object], (type) => hits.push(type));
+  assert.deepEqual(hits, []);
+  assert.ok(Math.abs(cue.vx + 600 * drag) < 1e-9);
+  assert.ok(Math.abs(object.vx - 600 * drag) < 1e-9);
+  assert.ok(P.distance(cue, object) >= 2 * P.R - 1e-9);
+});
+
+test('full rack impacts never increase summed squared speeds', () => {
+  const balls = P.rack();
+  P.strike(balls[0], P.openingAngle(balls), 1);
+  let previous = sumSquaredSpeed(balls),
+    hits = 0,
+    ticks = 0;
+  while (P.step(balls, (type) => (type === 'hit' ? hits++ : 0))) {
+    assert.ok(++ticks < 2400);
+    const current = sumSquaredSpeed(balls);
+    assert.ok(current <= previous + 1e-6, `energy increased ${previous} -> ${current}`);
+    previous = current;
+  }
+  assert.ok(hits >= 14);
+});
+
 test('the rack has seven balls per side and a legal opening shot', () => {
   const balls = P.rack();
   for (const color of ['red', 'blue']) assert.equal(balls.filter((b) => b.color === color).length, 7);

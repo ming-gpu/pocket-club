@@ -2,6 +2,8 @@
 
 const Pool = (() => {
   const DRAG = 0.47,
+    RESTITUTION = 0.93,
+    TRANSFER = (1 + RESTITUTION) / 2,
     MAX_SPEED = 4500;
   const R = 23.5,
     W = 800,
@@ -222,15 +224,16 @@ const Pool = (() => {
       if (projection) break;
     }
     if (!changes.size) return moving;
-    // Scale the combined impulse to the elastic energy limit, then apply
-    // the same restitution as a single pair. Opposite impulses cancel.
+    // Scale combined impulses with the same normal restitution as a single
+    // pair. Opposite impulses cancel, so momentum is conserved and the shared
+    // scale cannot add kinetic energy while RESTITUTION is below one.
     let work = 0,
       norm = 0;
     for (const [b, d] of changes) {
       work -= b.vx * d.x + b.vy * d.y;
       norm += d.x * d.x + d.y * d.y;
     }
-    const scale = changes.size === 2 ? 0.986 : (1.972 * work) / norm;
+    const scale = changes.size === 2 ? TRANSFER : ((1 + RESTITUTION) * work) / norm;
     for (const [b, d] of changes) {
       b.vx += scale * d.x;
       b.vy += scale * d.y;
@@ -376,7 +379,7 @@ const Pool = (() => {
       const cos = ((ghost.x - last.x) * dx + (ghost.y - last.y) * dy) / after;
       if (cos < 0.15) continue;
       const middle = distance(first, last);
-      let speed = after * DRAG + (250 + travel * DRAG) / (0.986 * cos);
+      let speed = after * DRAG + (250 + travel * DRAG) / (TRANSFER * cos);
       if (double) speed = middle * DRAG + speed / 0.9;
       choices.push({
         origin,
@@ -405,12 +408,12 @@ const Pool = (() => {
       if (dist < 0.01 || !clear(origin, hit, balls, lead)) continue;
       const cos = ((hit.x - origin.x) * ux + (hit.y - origin.y) * uy) / dist;
       if (cos < 0.15) continue;
-      const speedAfterHit = middle * DRAG + (240 + travel * DRAG) / (0.986 * transfer);
+      const speedAfterHit = middle * DRAG + (240 + travel * DRAG) / (TRANSFER * transfer);
       choices.push({
         origin,
         dist,
         angle: Math.atan2(hit.y - origin.y, hit.x - origin.x),
-        speed: dist * DRAG + speedAfterHit / (0.986 * cos),
+        speed: dist * DRAG + speedAfterHit / (TRANSFER * cos),
         cost: dist + middle + travel + 1350 * (2 - transfer - cos),
       });
     }
@@ -468,7 +471,7 @@ const Pool = (() => {
           if (dist < 0.001 || !clear(origin, ghost, balls, b)) continue;
           const cos = ((ghost.x - origin.x) * dx + (ghost.y - origin.y) * dy) / dist;
           if (cos < 0.06) continue;
-          const speed = dist * DRAG + (225 + travel * DRAG) / (0.986 * cos);
+          const speed = dist * DRAG + (225 + travel * DRAG) / (TRANSFER * cos);
           choices.push({
             origin,
             dist,
