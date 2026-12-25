@@ -345,3 +345,91 @@ test('trace includes glancing contacts and stops at rail or pocket limits otherw
   assert.equal(top.target, null);
   assert.ok(top.y > 0 && top.y < 55 && Math.abs(top.x - 400) < 1e-9);
 });
+
+test('grazing targets cannot be tunneled and the trace matches the first runtime hit', () => {
+  for (const power of [0.2, 0.5, 1]) {
+    for (const cross of [44, 45.5, 46, 46.5, 46.8, 46.95]) {
+      const balls = [P.ball(0, 'cue', 400, 800), P.ball(1, 'blue', 600, 800 + cross)];
+      const guide = P.trace(balls, 0);
+      assert.equal(guide.target, balls[1], `trace should see grazing target at cross ${cross}`);
+      let hit;
+      P.strike(balls[0], 0, power);
+      let ticks = 0;
+      while (P.step(balls, (type, a, b) => {
+        if (type === 'hit' && !hit) hit = { a, b, x: a.x, y: a.y, d: P.distance(a, b) };
+      })) {
+        assert.ok(++ticks < 2400);
+        if (hit) break;
+      }
+      assert.ok(hit, `grazing target at power ${power}, cross ${cross} was missed`);
+      assert.equal(hit.b, balls[1]);
+      assert.ok(
+        Math.hypot(hit.x - guide.x, hit.y - guide.y) < 0.05,
+        `contact geometry differs at power ${power}, cross ${cross}`,
+      );
+      assert.ok(hit.d <= 2 * P.R + 1e-6);
+    }
+  }
+});
+
+test('runtime collision ordering follows first contact geometry, not ball array order', () => {
+  const make = (swap) => {
+    const cue = P.ball(0, 'cue', 400, 800);
+    const early = P.ball(2, 'blue', 640, 830);
+    const late = P.ball(1, 'red', 650, 770);
+    return [cue, ...(swap ? [early, late] : [late, early])];
+  };
+  for (const swap of [false, true]) {
+    const balls = make(swap);
+    const guide = P.trace(balls, 0);
+    assert.equal(guide.target.color, 'blue');
+    P.strike(balls[0], 0, 1);
+    let first;
+    let ticks = 0;
+    while (P.step(balls, (type, a, b) => {
+      if (type === 'hit' && !first) first = { a, b };
+    })) {
+      assert.ok(++ticks < 2400);
+      if (first) break;
+    }
+    assert.ok(first);
+    assert.equal(first.b.color, 'blue', `swap=${swap} first hit must follow geometry`);
+  }
+});
+
+test('trace remains aligned with runtime across powers, cut angles and rail edges', () => {
+  for (const power of [0.03, 0.2, 0.5, 1]) {
+    for (const offset of [-1, -0.5, 0, 0.5, 1]) {
+      for (const cut of [0, 15, 30, 44, -35, -46]) {
+        const angle = (cut * Math.PI) / 180;
+        const target = { x: 560, y: 800 + offset * 7 };
+        const ghost = { x: target.x - 2 * P.R * Math.cos(angle), y: target.y - 2 * P.R * Math.sin(angle) };
+        const balls = [
+          P.ball(0, 'cue', ghost.x, ghost.y),
+          P.ball(1, 'blue', target.x, target.y),
+        ];
+        const original = structuredClone(balls);
+        const guide = P.trace(balls, angle);
+        assert.deepEqual(balls, original);
+        if (cut === 0 && offset === 0) {
+          // Exact full hit: the cue must contact the target head-on.
+          assert.equal(guide.target, balls[1]);
+          continue;
+        }
+        if (guide.target === balls[1]) {
+          P.strike(balls[0], angle, power);
+          let hit;
+          let ticks = 0;
+          while (P.step(balls, (type, a, b) => {
+            if (type === 'hit' && !hit) hit = { a, b };
+          })) {
+            assert.ok(++ticks < 2400);
+            if (hit) break;
+          }
+          assert.ok(hit, `runtime missed traced contact at power ${power}, cut ${cut}, offset ${offset}`);
+          assert.equal(hit.b, balls[1]);
+        }
+      }
+    }
+  }
+});

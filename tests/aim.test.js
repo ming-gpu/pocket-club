@@ -89,3 +89,21 @@ test('preview-on aim still runs the full cached preview', () => {
   Paint.frame(state, 32);
   assert.deepEqual(calls, { trace: 0, preview: 2 });
 });
+
+test('tiny angle changes invalidate the trace without quantization or snapping', () => {
+  const { calls, state, Paint } = drawRig();
+  for (let i = 0; i < 5; i++) {
+    state.angle += 1e-6;
+    Paint.frame(state, i * 16);
+    assert.equal(calls.trace, i + 1, 'every tiny angle change must refresh the aim trace');
+    assert.equal(calls.preview, 0);
+  }
+  const positions = [];
+  for (let i = 0; i < 5; i++) {
+    const { state: s, Paint: p } = drawRig();
+    s.angle = i * 1e-6;
+    p.frame(s, 0);
+    positions.push(Pool.trace(s.balls, s.angle).x);
+  }
+  assert.ok(new Set(positions).size === positions.length, 'sub-degree aim changes must remain distinct');
+});

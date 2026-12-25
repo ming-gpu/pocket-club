@@ -128,3 +128,25 @@ test('one-pixel touch aim steps move the cue continuously and release keeps the 
   assert.equal(r.angle(), selected);
   assert.deepEqual(r.shots, []);
 });
+
+test('sub-pixel touch aim remains continuous with no deadband or snap', () => {
+  const r = controlsRig();
+  const aim = (event, y) => r.pointer(event, y, 260, '#game');
+  aim('down', 440);
+  r.advance(1);
+  let previous = r.angle();
+  const seen = new Set([previous]);
+  for (const y of [439.75, 439.5, 439.25, 439, 438.75]) {
+    aim('move', y);
+    r.advance(1);
+    const current = r.angle();
+    assert.notEqual(current, previous, `sub-pixel aim move to ${y} must not be deadbanded`);
+    assert.ok(Math.abs(current - previous) < 0.01, 'each sub-pixel move should stay a small continuous step');
+    seen.add(current);
+    previous = current;
+  }
+  assert.equal(seen.size, 6);
+  aim('up', 438.75);
+  r.advance(1);
+  assert.equal(r.angle(), previous);
+});

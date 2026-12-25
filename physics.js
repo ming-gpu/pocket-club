@@ -134,6 +134,44 @@ const Pool = (() => {
     cue.vx = power * MAX_SPEED * Math.cos(angle);
     cue.vy = power * MAX_SPEED * Math.sin(angle);
   }
+  // First contact between two balls moving in straight lines during a time step.
+  // Shared by collision handling and the aim trace so both use the same geometry.
+  function sweepPair(ax, ay, avx, avy, bx, by, bvx, bvy, maxT) {
+    const rx = bx - ax,
+      ry = by - ay,
+      vx = bvx - avx,
+      vy = bvy - avy,
+      c = rx * rx + ry * ry - 4 * R * R;
+    let t;
+    if (c <= 0) {
+      if (rx * vx + ry * vy >= 0) return null;
+      t = 0;
+    } else {
+      const a = vx * vx + vy * vy;
+      if (!a) return null;
+      const b = rx * vx + ry * vy;
+      if (b >= 0) return null;
+      const disc = b * b - a * c;
+      if (disc <= 0) return null;
+      t = (-b - Math.sqrt(disc)) / a;
+      if (t < 0 || t > maxT) return null;
+    }
+    const cx = rx + vx * t,
+      cy = ry + vy * t,
+      len = Math.hypot(cx, cy) || 1,
+      nx = cx / len,
+      ny = cy / len;
+    return {
+      t,
+      nx,
+      ny,
+      speed: nx * (avx - bvx) + ny * (avy - bvy),
+      ax: ax + avx * t,
+      ay: ay + avy * t,
+      bx: bx + bvx * t,
+      by: by + bvy * t,
+    };
+  }
   function step(balls, event, animate = true, projection = null) {
     const cue = balls[0];
     if (!cue.breakTicks) return advance(balls, event, animate, projection, dt);
@@ -158,6 +196,11 @@ const Pool = (() => {
         continue;
       }
       moving = true;
+    }
+    const starts = balls.map((b) => ({ x: b.x, y: b.y, vx: b.vx, vy: b.vy }));
+    for (const b of balls) {
+      if (b.down || (!b.vx && !b.vy)) continue;
+      const speed = Math.hypot(b.vx, b.vy);
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       if (animate) rollBall(b, b.vx * dt, b.vy * dt);
@@ -195,22 +238,64 @@ const Pool = (() => {
         const dx = b.x - a.x,
           dy = b.y - a.y,
           d2 = dx * dx + dy * dy;
-        if (d2 >= 4 * R * R) continue;
+        const p = starts[i],
+          q = starts[j],
+          sweep = sweepPair(p.x, p.y, p.vx, p.vy, q.x, q.y, q.vx, q.vy, dt);
+        if (d2 >= 4 * R * R && !sweep) continue;
+        // Use exact first-contact geometry for the cue ball, and for any pair
+        // that would otherwise tunnel through each other during this step.
+        // Dense rack contacts keep the simultaneous tick snapshot below.
+        const cueContact = (a === balls[0] || b === balls[0]) && !balls[0].breakTicks;
+        if (sweep && (cueContact || d2 >= 4 * R * R)) {
+          contacts ??= [];
+          contacts.push({
+            a,
+            b,
+            nx: sweep.nx,
+            ny: sweep.ny,
+            speed: sweep.speed,
+            depth: 0,
+            exact: true,
+            t: sweep.t,
+            ax: sweep.ax,
+            ay: sweep.ay,
+            bx: sweep.bx,
+            by: sweep.by,
+          });
+          continue;
+        }
         const d = Math.sqrt(d2) || 0.001,
           nx = dx / d,
           ny = dy / d;
         const speed = nx * (a.vx - b.vx) + ny * (a.vy - b.vy);
         contacts ??= [];
-        contacts.push({ a, b, nx, ny, speed, depth: (2 * R - d) / 2 });
+        contacts.push({
+          a,
+          b,
+          nx,
+          ny,
+          speed,
+          depth: (2 * R - d) / 2,
+          exact: false,
+          t: sweep ? sweep.t : dt,
+        });
       }
     }
     if (!contacts) return moving;
+    contacts.sort((a, b) => a.t - b.t);
     const changes = new Map();
-    for (const { a, b, nx, ny, speed, depth } of contacts) {
-      a.x -= depth * nx;
-      a.y -= depth * ny;
-      b.x += depth * nx;
-      b.y += depth * ny;
+    for (const { a, b, nx, ny, speed, depth, exact, ax, ay, bx, by } of contacts) {
+      if (exact) {
+        a.x = ax;
+        a.y = ay;
+        b.x = bx;
+        b.y = by;
+      } else {
+        a.x -= depth * nx;
+        a.y -= depth * ny;
+        b.x += depth * nx;
+        b.y += depth * ny;
+      }
       if (speed <= 0) continue;
       const da = changes.get(a) || { x: 0, y: 0 };
       const db = changes.get(b) || { x: 0, y: 0 };
@@ -277,14 +362,9 @@ const Pool = (() => {
       target = null;
     for (const b of balls) {
       if (!b.id || b.down) continue;
-      const x = b.x - c.x,
-        y = b.y - c.y,
-        ahead = x * dx + y * dy,
-        cross = x * dy - y * dx;
-      if (ahead <= 0 || Math.abs(cross) > 2 * R) continue;
-      const t = Math.max(0, ahead - Math.sqrt(4 * R * R - cross * cross));
-      if (t < len) {
-        len = t;
+      const hit = sweepPair(c.x, c.y, dx, dy, b.x, b.y, 0, 0, len);
+      if (hit && hit.t < len) {
+        len = hit.t;
         target = b;
       }
     }
@@ -613,7 +693,9 @@ const Pool = (() => {
     const accuracy = accuracyLevels[skill] ?? 95;
     if (accuracy === 100) return angle;
     // Keep the solver's aim exact; only the physical cue strike gets jitter.
-    const spread = accuracy === 80 ? 0.006 : 0.00025;
+    // Calibrated to the continuous first-contact geometry so 80/95 still land
+    // near their intended open-shot accuracy.
+    const spread = accuracy === 80 ? 0.0085 : 0.0025;
     return angle + (random() * 2 - 1) * spread;
   }
 
