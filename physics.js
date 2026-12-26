@@ -183,9 +183,22 @@ const Pool = (() => {
     return moving;
   }
 
+  let startX = new Float64Array(16),
+    startY = new Float64Array(16),
+    startVx = new Float64Array(16),
+    startVy = new Float64Array(16);
+
   function advance(balls, event, animate, projection, dt) {
     let moving = false;
-    for (const b of balls) {
+    const count = balls.length;
+    if (count > startX.length) {
+      startX = new Float64Array(count);
+      startY = new Float64Array(count);
+      startVx = new Float64Array(count);
+      startVy = new Float64Array(count);
+    }
+    for (let i = 0; i < count; i++) {
+      const b = balls[i];
       if (b.down || (!b.vx && !b.vy)) continue;
       const speed = Math.hypot(b.vx, b.vy);
       const drag = Math.max(0, 1 - dt * (DRAG + (speed < 160 ? 145 : 0) / speed));
@@ -197,16 +210,23 @@ const Pool = (() => {
       }
       moving = true;
     }
-    const starts = balls.map((b) => ({ x: b.x, y: b.y, vx: b.vx, vy: b.vy }));
-    for (const b of balls) {
+    for (let i = 0; i < count; i++) {
+      const b = balls[i];
+      startX[i] = b.x;
+      startY[i] = b.y;
+      startVx[i] = b.vx;
+      startVy[i] = b.vy;
+    }
+    for (let i = 0; i < count; i++) {
+      const b = balls[i];
       if (b.down || (!b.vx && !b.vy)) continue;
-      const speed = Math.hypot(b.vx, b.vy);
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       if (animate) rollBall(b, b.vx * dt, b.vy * dt);
       if (b.x > 55 && b.x < W - 55 && b.y > 55 && b.y < H - 55) continue;
       const p = hole(b);
       if (p || b.x < -55 || b.x > W + 55 || b.y < -55 || b.y > H + 55) {
+        const speed = Math.hypot(b.vx, b.vy);
         b.down = true;
         b.vx = b.vy = 0;
         event('pot', b, p || pockets.reduce((a, h) => (distance(b, a) < distance(b, h) ? a : h)), speed);
@@ -229,19 +249,33 @@ const Pool = (() => {
     // Snapshot contact normals and closing speeds before changing any ball.
     // A row of touching balls must receive the same incoming impulse together.
     let contacts;
-    for (let i = 0; i < balls.length; i++) {
+    const minDist2 = 4 * R * R;
+    for (let i = 0; i < count; i++) {
       const a = balls[i];
       if (a.down) continue;
-      for (let j = i + 1; j < balls.length; j++) {
+      const px = startX[i],
+        py = startY[i],
+        pvx = startVx[i],
+        pvy = startVy[i];
+      for (let j = i + 1; j < count; j++) {
         const b = balls[j];
         if (b.down) continue;
         const dx = b.x - a.x,
           dy = b.y - a.y,
           d2 = dx * dx + dy * dy;
-        const p = starts[i],
-          q = starts[j],
-          sweep = sweepPair(p.x, p.y, p.vx, p.vy, q.x, q.y, q.vx, q.vy, dt);
-        if (d2 >= 4 * R * R && !sweep) continue;
+        const qx = startX[j],
+          qy = startY[j],
+          qvx = startVx[j],
+          qvy = startVy[j];
+        // Lossless AABB cull: skip sweepPair when the pair neither overlaps nor
+        // can close within 2*R during this step.
+        if (d2 >= minDist2) {
+          const maxDx = 2 * R + 1 + Math.abs(qvx - pvx) * dt;
+          const maxDy = 2 * R + 1 + Math.abs(qvy - pvy) * dt;
+          if (Math.abs(qx - px) > maxDx || Math.abs(qy - py) > maxDy) continue;
+        }
+        const sweep = sweepPair(px, py, pvx, pvy, qx, qy, qvx, qvy, dt);
+        if (d2 >= minDist2 && !sweep) continue;
         // Use exact first-contact geometry for the cue ball, and for any pair
         // that would otherwise tunnel through each other during this step.
         // Dense rack contacts keep the simultaneous tick snapshot below.

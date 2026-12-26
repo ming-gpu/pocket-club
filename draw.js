@@ -4,7 +4,17 @@ const Paint = (() => {
   const { R, pockets, cushions } = Pool;
   const wood = document.querySelector('#wood'),
     game = document.querySelector('#game');
-  let ctx, scale;
+  let ctx,
+    scale,
+    width = 0,
+    height = 0,
+    ballSprites = null,
+    stickSprite = null;
+  const SPRITE_ORIGIN = 40,
+    SPRITE_SIZE = 84,
+    STICK_W = 766,
+    STICK_H = 24,
+    STICK_HALF = 12;
   const tau = Math.PI * 2;
   const path = () => ctx.beginPath();
   const fill = (c) => {
@@ -17,6 +27,11 @@ const Paint = (() => {
     ctx.stroke();
   };
   const rect = (x, y, w, h, r, c) => {
+    if (!r) {
+      ctx.fillStyle = c;
+      ctx.fillRect(x, y, w, h);
+      return;
+    }
     path();
     ctx.roundRect(x, y, w, h, r);
     fill(c);
@@ -108,10 +123,8 @@ const Paint = (() => {
     circle(0, 0, 720, radial(-55, -45, 670, '#19a181', '#129277', '#0d806a', '#09614f', '#063e35'));
     ctx.restore();
     ctx.save();
-    ctx.shadowColor = '#00272199';
-    ctx.shadowBlur = 22 * scale;
-    ctx.shadowOffsetY = 9 * scale;
-    for (const points of cushions) polygon(points, '#034e41');
+    ctx.translate(0, 7);
+    for (const points of cushions) polygon(points, '#034e4199');
     ctx.restore();
     for (const points of cushions) {
       const [a, b, c] = points;
@@ -177,14 +190,6 @@ const Paint = (() => {
     ctx.arc(400, 1200, 155, 0, Math.PI);
     stroke('#b4ffe52e', 2.1);
     for (const y of [485, 1200]) circle(400, y, 5, '#daffe64d');
-    const data = ctx.getImageData(0, 0, wood.width, wood.height);
-    let seed = 365;
-    for (let i = 0; i < data.data.length; i += 4) {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      const noise = ((seed >>> 24) / 255 - 0.5) * 16;
-      for (let j = 0; j < 3; j++) data.data[i + j] += noise;
-    }
-    ctx.putImageData(data, 0, 0);
   }
   function diamond(x, y, horiz) {
     const dx = horiz ? 10 : 6,
@@ -207,63 +212,29 @@ const Paint = (() => {
     cue: ['#ffffff', '#fffef7', '#fff6df', '#e8dec9', '#aea99b'],
     black: ['#767d89', '#373d46', '#151921', '#0a0c12', '#02050a'],
   };
-  function sphere(b, size = 1, frameTime = 0) {
-    ctx.save();
-    ctx.translate(b.x, b.y);
-    ctx.scale(size, size);
-    const c = b.color;
+  function drawSphereBase(c) {
     circle(2, 7, R + 11, radial(2, 6, R + 11, '#001713c4', '#00171399', '#001c1800'));
     circle(1, 4, R, '#001c1a70');
     circle(0, 0, R, radial(-8, -10, 38, ...palettes[c]));
-    ctx.save();
-    ctx.clip();
-    const [ux, uy, , vx, vy, , nx, ny, nz] = b.axes;
-    const side = nz < 0 ? -1 : 1;
-    const radius = c === 'black' ? 11.9 : c === 'cue' ? 3 : 7;
-    const depth = Math.sqrt(R * R - radius * radius);
-    // The two labels are on opposite faces. Project only the nearer face.
-    // Fade fast rotations when the display cannot resolve successive labels.
-    const radians = (Math.hypot(b.vx, b.vy) * frameTime) / R;
-    ctx.globalAlpha *= Pool.clamp((1.6 - radians) / 0.85, 0, 1);
-    if (Math.abs(nz) > 0.01) {
-      ctx.transform(side * ux, side * uy, vx, vy, side * nx * depth, side * ny * depth);
-      circle(0, 0, radius, c === 'black' ? '#fff6df' : c === 'cue' ? '#dc5c42' : '#ffffff53');
-      if (c === 'black') {
-        ctx.fillStyle = '#14151d';
-        ctx.font = '800 20px Barlow';
-        ctx.textAlign = 'center';
-        ctx.fillText('8', 0, 7);
-      }
-    }
-    ctx.restore();
     path();
     ctx.ellipse(-8, -12, 6, 3.8, -0.52, 0, tau);
     fill('#ffffffba');
     path();
     ctx.arc(0, 0, R - 3, 0.42, 1.96);
     stroke('#ffffff38', 1.7);
-    ctx.restore();
   }
 
-  function stick(c, angle, pull) {
+  function drawStickBody() {
     ctx.save();
-    ctx.translate(c.x, c.y);
-    ctx.rotate(angle + Math.PI);
-    ctx.translate(R + 16 + pull * 158, 0);
-    ctx.save();
-    ctx.shadowBlur = 8 * scale;
-    ctx.shadowColor = '#0009';
-    ctx.shadowOffsetY = 7 * scale;
     polygon(
       [
-        [0, -4.6],
-        [765, -10],
-        [765, 10],
-        [0, 4.6],
+        [0, 1.4],
+        [765, -4],
+        [765, 16],
+        [0, 10.6],
       ],
-      '#3c2616',
+      '#0005',
     );
-    ctx.restore();
     polygon(
       [
         [0, -4.6],
@@ -303,6 +274,105 @@ const Paint = (() => {
     ctx.restore();
   }
 
+  function makeSprite(w, h, originX, originY, render) {
+    if (typeof document.createElement !== 'function') return null;
+    const cv = document.createElement('canvas');
+    cv.width = Math.ceil(w * scale);
+    cv.height = Math.ceil(h * scale);
+    const prev = ctx;
+    const next = cv.getContext('2d');
+    if (!next) return null;
+    ctx = next;
+    ctx.setTransform(scale, 0, 0, scale, originX * scale, originY * scale);
+    render();
+    ctx = prev;
+    return { cv, w: cv.width / scale, h: cv.height / scale };
+  }
+
+  function buildSprites() {
+    if (typeof document.createElement !== 'function') {
+      ballSprites = null;
+      stickSprite = null;
+      return;
+    }
+    const nextBalls = {};
+    for (const color of Object.keys(palettes)) {
+      const sprite = makeSprite(SPRITE_SIZE, SPRITE_SIZE, SPRITE_ORIGIN, SPRITE_ORIGIN, () =>
+        drawSphereBase(color),
+      );
+      if (!sprite) {
+        ballSprites = null;
+        stickSprite = null;
+        return;
+      }
+      nextBalls[color] = sprite;
+    }
+    ballSprites = nextBalls;
+    stickSprite = makeSprite(STICK_W, STICK_H, 0, STICK_HALF, drawStickBody);
+  }
+
+  function sphere(b, size = 1, frameTime = 0) {
+    const c = b.color;
+    const sprite = ballSprites?.[c];
+    if (sprite) {
+      ctx.drawImage(
+        sprite.cv,
+        b.x - SPRITE_ORIGIN * size,
+        b.y - SPRITE_ORIGIN * size,
+        sprite.w * size,
+        sprite.h * size,
+      );
+    } else {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      if (size !== 1) ctx.scale(size, size);
+      drawSphereBase(c);
+      ctx.restore();
+    }
+    const [ux, uy, , vx, vy, , nx, ny, nz] = b.axes;
+    if (Math.abs(nz) <= 0.01) return;
+    // The two labels are on opposite faces. Project only the nearer face.
+    // Fade fast rotations when the display cannot resolve successive labels.
+    let alpha = 1;
+    if (frameTime > 0 && (b.vx || b.vy)) {
+      const radians = (Math.hypot(b.vx, b.vy) * frameTime) / R;
+      alpha = Pool.clamp((1.6 - radians) / 0.85, 0, 1);
+      if (alpha <= 0) return;
+    }
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    if (size !== 1) ctx.scale(size, size);
+    path();
+    ctx.arc(0, 0, R, 0, tau);
+    ctx.clip();
+    if (alpha < 1) ctx.globalAlpha *= alpha;
+    const side = nz < 0 ? -1 : 1;
+    const radius = c === 'black' ? 11.9 : c === 'cue' ? 3 : 7;
+    const depth = Math.sqrt(R * R - radius * radius);
+    ctx.transform(side * ux, side * uy, vx, vy, side * nx * depth, side * ny * depth);
+    circle(0, 0, radius, c === 'black' ? '#fff6df' : c === 'cue' ? '#dc5c42' : '#ffffff53');
+    if (c === 'black') {
+      ctx.fillStyle = '#14151d';
+      ctx.font = '800 20px Barlow';
+      ctx.textAlign = 'center';
+      ctx.fillText('8', 0, 7);
+    }
+    ctx.restore();
+  }
+
+  function stick(c, angle, pull) {
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.rotate(angle + Math.PI);
+    ctx.translate(R + 16 + pull * 158, 0);
+    if (stickSprite) {
+      ctx.drawImage(stickSprite.cv, 0, -STICK_HALF, stickSprite.w, stickSprite.h);
+    } else {
+      drawStickBody();
+    }
+    ctx.restore();
+  }
+
   let previous,
     guide;
   function showPreview(s) {
@@ -331,8 +401,6 @@ const Paint = (() => {
     ctx.save();
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
-    ctx.shadowColor = '#00272299';
-    ctx.shadowBlur = 3 * scale;
     function trajectory(route, color) {
       const pts = route.points;
       const end = route.pocket || pts[pts.length - 1];
@@ -394,9 +462,6 @@ const Paint = (() => {
     const { x, y, target } = guide.path;
     ctx.save();
     ctx.lineCap = 'round';
-    ctx.shadowColor = '#001a1d99';
-    ctx.shadowBlur = 4 * scale;
-    ctx.shadowOffsetY = 2 * scale;
     const dx = Math.cos(s.angle),
       dy = Math.sin(s.angle);
     if (Pool.distance(c, { x, y }) > 2 * R)
@@ -422,7 +487,7 @@ const Paint = (() => {
     ctx.clearRect(-106, -106, 1012, 1812);
     if (s.hand) {
       const c = s.balls[0];
-      circle(c.x, c.y, 45 + 5 * Math.sin(t * 0.005), '#ffed8355');
+      circle(c.x, c.y, 48, '#ffed8355');
       stroke('#ffea8c', 3);
     }
     for (const fx of s.effects) {
@@ -442,13 +507,21 @@ const Paint = (() => {
     if (aiming) stick(s.balls[0], s.angle, s.pull);
   }
   function resize() {
-    scale = Math.min(2, Math.max(1.25, (game.clientWidth * window.devicePixelRatio) / 1010));
+    const nextScale = Math.min(2, Math.max(1.25, (game.clientWidth * window.devicePixelRatio) / 1010));
+    const nextW = Math.round(1010 * nextScale);
+    const nextH = Math.round(1810 * nextScale);
+    if (nextW === width && nextH === height && nextScale === scale) return false;
+    scale = nextScale;
+    width = nextW;
+    height = nextH;
     for (const cv of [wood, game]) {
-      cv.width = Math.round(1010 * scale);
-      cv.height = Math.round(1810 * scale);
+      cv.width = width;
+      cv.height = height;
       cv.getContext('2d').setTransform(scale, 0, 0, scale, 105 * scale, 105 * scale);
     }
     table();
+    buildSprites();
+    return true;
   }
   return { resize, frame };
 })();

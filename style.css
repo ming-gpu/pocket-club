@@ -42,14 +42,6 @@ body {
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
 }
-body:after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='170' height='170'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.87' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23n)' d='M0 0h170v170H0z'/%3E%3C/svg%3E");
-  opacity: 0.05;
-  pointer-events: none;
-}
 svg.defs,
 .decor {
   position: absolute;
@@ -129,7 +121,6 @@ main {
 h1 {
   width: 114%;
   margin: 0;
-  filter: drop-shadow(0 6px 6px #060e2166);
 }
 h1 svg {
   width: 100%;
@@ -250,9 +241,6 @@ canvas {
   position: absolute;
   inset: 0;
   touch-action: none;
-}
-#wood {
-  filter: drop-shadow(0 13px 15px #03081699);
 }
 #game {
   cursor: grab;
@@ -435,13 +423,6 @@ button:focus-visible,
   height: auto;
   color: #fff4cd;
   stroke-width: 3;
-  filter: drop-shadow(0 1px 2px #000);
-  animation: nudge 2s ease-in-out infinite;
-}
-@keyframes nudge {
-  50% {
-    transform: translateY(5px);
-  }
 }
 .charging .arrows {
   opacity: 0;
@@ -753,11 +734,6 @@ dialog {
   }
   .left {
     gap: 6px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .arrows {
-    animation: none;
   }
 }
 .settings {

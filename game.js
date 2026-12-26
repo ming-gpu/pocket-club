@@ -11,6 +11,8 @@
     gesture,
     keyStart,
     frameId,
+    noticeTimer = 0,
+    dirty = true,
     last = 0,
     elapsed = 0,
     skill = 1,
@@ -110,10 +112,19 @@
     slider.classList.toggle('charging', value > 0);
   }
   function notify(message, ms = 1450) {
+    if (noticeTimer && typeof clearTimeout === 'function') {
+      clearTimeout(noticeTimer);
+      noticeTimer = 0;
+    }
     const el = $('#notice');
     el.textContent = message;
     el.classList.toggle('show', !!message);
-    s.noticeTime = ms;
+    if (message && ms > 0 && typeof setTimeout === 'function') {
+      noticeTimer = setTimeout(() => {
+        noticeTimer = 0;
+        notify('');
+      }, ms);
+    }
   }
   function newGame() {
     gesture = null;
@@ -142,7 +153,7 @@
     power(0);
     notify(botBreak ? 'Bot breaks' : 'You break', 1150);
     score();
-    wake();
+    redraw();
   }
   function release() {
     const strength = s.pull;
@@ -156,7 +167,7 @@
     s.hand = false;
     notify('');
     score();
-    wake();
+    redraw();
   }
   function launch() {
     const c = s.balls[0];
@@ -178,6 +189,7 @@
     if (type === 'pot') {
       s.pots.push(a.color);
       s.effects.push({ b: a, p: b, start: performance.now() });
+      dirty = true;
       score();
     }
   }
@@ -216,9 +228,14 @@
       else notify(result.keep ? 'Shoot again' : 'Your turn', 1100);
     }
     score();
+    dirty = true;
   }
   function wake() {
     if (!frameId && !modal.open && !document.hidden) frameId = requestAnimationFrame(loop);
+  }
+  function redraw() {
+    dirty = true;
+    wake();
   }
   function loop(t) {
     frameId = 0;
@@ -228,14 +245,18 @@
     }
     const delta = last ? Math.min((t - last) / 1000, 0.08) : 0;
     last = t;
-    if (s.noticeTime > 0 && (s.noticeTime -= delta * 1000) <= 0) notify('');
-    if (keyStart !== null) power((t - keyStart) / 1250);
+    let shouldDraw = dirty;
+    if (keyStart !== null) {
+      power((t - keyStart) / 1250);
+      shouldDraw = true;
+    }
     if (s.phase === 'rolling') {
       elapsed += delta;
       while (elapsed >= dt && s.phase === 'rolling') {
         elapsed -= dt;
         if (!step(s.balls, collision)) resolve();
       }
+      shouldDraw = true;
     } else if (s.phase === 'thinking') {
       // Spread shot simulations over frames so touch controls stay responsive.
       if (!s.plan) {
@@ -258,23 +279,31 @@
         s.angle = s.plan.angle;
         s.phase = 'aim';
         s.timer = 0.92;
+        shouldDraw = true;
       }
     } else if (s.phase === 'aim' && s.turn === 'blue') {
       s.timer -= delta;
       if (s.timer < 0.44) power(s.plan.power * (1 - Math.max(s.timer, 0) / 0.44));
       if (s.timer <= 0) release();
+      shouldDraw = true;
     } else if (s.phase === 'stroke') {
       s.timer -= delta;
       s.pull = s.strength * Math.max(0, s.timer / 0.09);
       if (s.timer <= 0) launch();
+      shouldDraw = true;
     }
-    s.effects = s.effects.filter((f) => t - f.start < 340);
-    Paint.frame(s, t);
+    const hadEffects = s.effects.length > 0;
+    if (hadEffects) {
+      s.effects = s.effects.filter((f) => t - f.start < 340);
+      shouldDraw = true;
+    }
+    if (shouldDraw) {
+      dirty = false;
+      Paint.frame(s, t);
+    }
     if (
       s.phase !== 'aim' ||
       s.turn === 'blue' ||
-      s.hand ||
-      s.noticeTime > 0 ||
       s.effects.length ||
       keyStart !== null
     )
@@ -307,16 +336,22 @@
     };
     e.currentTarget.setPointerCapture(e.pointerId);
     notify('');
-    wake();
   }
   function move(e) {
     if (!gesture || gesture.id !== e.pointerId) return;
     if (gesture.kind === 'power') {
       const pull = clamp((e.clientY - gesture.y) / gesture.length, 0, 1);
       // Ignore small touch wobbles, but always let the slider reach either end.
-      if (e.pointerType !== 'touch' || pull === 0 || pull === 1 ||
-          Math.abs(pull - s.pull) * gesture.length >= TOUCH_SLOP) power(pull);
-      wake();
+      if (
+        (e.pointerType !== 'touch' ||
+          pull === 0 ||
+          pull === 1 ||
+          Math.abs(pull - s.pull) * gesture.length >= TOUCH_SLOP) &&
+        pull !== s.pull
+      ) {
+        power(pull);
+        redraw();
+      }
       return;
     }
     const p = coords(e),
@@ -324,16 +359,20 @@
       prev = gesture.point;
     if (gesture.kind === 'place') {
       const point = { x: clamp(p.x, RADIUS, 800 - RADIUS), y: clamp(p.y, RADIUS, 1600 - RADIUS) };
-      if (Pool.canPlace(point, s.balls)) {
+      if ((c.x !== point.x || c.y !== point.y) && Pool.canPlace(point, s.balls)) {
         c.x = point.x;
         c.y = point.y;
+        redraw();
       }
     } else if (distance(p, c) > 32 && distance(prev, c) > 32) {
       const diff = Math.atan2(p.y - c.y, p.x - c.x) - Math.atan2(prev.y - c.y, prev.x - c.x);
-      s.angle += Math.atan2(Math.sin(diff), Math.cos(diff));
+      const nextAngle = s.angle + Math.atan2(Math.sin(diff), Math.cos(diff));
+      if (nextAngle !== s.angle) {
+        s.angle = nextAngle;
+        redraw();
+      }
     }
     gesture.point = p;
-    wake();
   }
   const RADIUS = Pool.R;
   function end(e) {
@@ -351,13 +390,13 @@
       gesture = null;
       keyStart = null;
       power(0);
-      wake();
+      redraw();
     }
   }
   function nudge(direction) {
     s.angle += (direction * Math.PI) / 1800;
     notify('');
-    wake();
+    redraw();
   }
   aimButtons.forEach((button, index) => {
     const direction = index === 0 ? -1 : 1;
@@ -404,12 +443,12 @@
       if (keyStart === null && !e.repeat) {
         unlock();
         keyStart = performance.now();
-        wake();
+        redraw();
       }
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
       s.angle += (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 0.001 : 0.009);
-      wake();
+      redraw();
     } else if (e.key === 'Escape') cancel();
   });
   window.addEventListener('keyup', (e) => {
@@ -430,7 +469,7 @@
       b.onclick = () => {
         modal.close();
         action?.();
-        wake();
+        redraw();
       };
       $('#actions').append(b);
     }
@@ -442,7 +481,7 @@
   modal.onclose = () => {
     last = 0;
     score();
-    wake();
+    redraw();
   };
   $('#restart').onclick = () =>
     show('New game?', 'This will end the current game.', [['Cancel'], ['New game', newGame, true]]);
@@ -487,6 +526,7 @@
       $('#preview').setAttribute('aria-checked', s.preview);
       save();
       score();
+      redraw();
     };
     const buttons = [...document.querySelectorAll('#accuracy button')];
     buttons.forEach((button, i) => {
@@ -507,13 +547,12 @@
   };
   function resize() {
     cancel();
-    Paint.resize();
-    wake();
+    if (Paint.resize() !== false) redraw();
   }
   document.addEventListener('visibilitychange', () => {
     cancel();
     last = 0;
-    wake();
+    redraw();
   });
   // Touch activation is delivered on release, including when the bot is on the table.
   window.addEventListener('pointerup', unlock, { passive: true });
@@ -524,5 +563,5 @@
   soundButton();
   newGame();
   resize();
-  document.fonts.ready.then(wake);
+  document.fonts.ready.then(redraw);
 })();
